@@ -244,7 +244,8 @@ export type ProwlarrIndexer = {
 };
 
 export type ProwlarrSearchType = 'movie' | 'tv';
-export type ProwlarrSortBy = 'seeders' | 'size' | 'date';
+export type ProwlarrSortBy = 'seeders' | 'size' | 'date' | 'leechers';
+export type ProwlarrSortDir = 'asc' | 'desc';
 
 export type ProwlarrTestResult = {
   ok: boolean;
@@ -300,6 +301,7 @@ export type ProwlarrSearchHistory = {
   query: string;
   media_type: ProwlarrSearchType;
   sort_by: ProwlarrSortBy;
+  sort_dir?: ProwlarrSortDir;
   indexer_ids: number[];
   result_count: number;
   searched_at: string;

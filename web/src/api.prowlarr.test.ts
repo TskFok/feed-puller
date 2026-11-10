@@ -10,7 +10,6 @@ describe('api prowlarr', () => {
         if (path.startsWith('/api/prowlarr/search?')) {
           expect(path).toContain('query=inception');
           expect(path).toContain('type=movie');
-          expect(path).toContain('sort=seeders');
           return new Response(JSON.stringify({ items: [{ guid: 'g1', title: 'Inception', protocol: 'torrent' }] }), {
             status: 200,
             headers: { 'Content-Type': 'application/json' }
@@ -73,8 +72,16 @@ describe('api prowlarr', () => {
 
   it('searchProwlarr 请求搜索接口', async () => {
     const res = await api.searchProwlarr('inception', { type: 'movie', sort: 'seeders' });
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain('sort=seeders');
     expect(res.items).toHaveLength(1);
     expect(res.items[0].guid).toBe('g1');
+  });
+
+  it('searchProwlarr 带上排序方向', async () => {
+    await api.searchProwlarr('inception', { type: 'movie', sort: 'size', order: 'asc' });
+    const path = String(vi.mocked(fetch).mock.calls[0][0]);
+    expect(path).toContain('sort=size');
+    expect(path).toContain('order=asc');
   });
 
   it('searchProwlarr 保留空索引器选择', async () => {

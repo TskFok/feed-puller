@@ -18,6 +18,7 @@ type ProwlarrSearchHistory struct {
 	Query        string    `json:"query"`
 	MediaType    string    `json:"media_type"`
 	SortBy       string    `json:"sort_by"`
+	SortDir      string    `json:"sort_dir"`
 	IndexerIDs   []int64   `json:"indexer_ids"`
 	ResultCount  int       `json:"result_count"`
 	SearchedAt   time.Time `json:"searched_at"`
@@ -35,6 +36,10 @@ func (s *Store) RecordProwlarrSearchHistory(ctx context.Context, entry ProwlarrS
 	if sortBy == "" {
 		sortBy = "seeders"
 	}
+	sortDir := strings.ToLower(strings.TrimSpace(entry.SortDir))
+	if sortDir != "asc" {
+		sortDir = "desc"
+	}
 	if displayQuery == "" || query == "" {
 		return fmt.Errorf("搜索关键词不能为空")
 	}
@@ -45,16 +50,17 @@ func (s *Store) RecordProwlarrSearchHistory(ctx context.Context, entry ProwlarrS
 	}
 
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO prowlarr_search_history (display_query, query, media_type, sort_by, indexer_ids, result_count, results)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO prowlarr_search_history (display_query, query, media_type, sort_by, sort_dir, indexer_ids, result_count, results)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE
 			display_query = VALUES(display_query),
 			sort_by = VALUES(sort_by),
+			sort_dir = VALUES(sort_dir),
 			indexer_ids = VALUES(indexer_ids),
 			result_count = VALUES(result_count),
 			results = VALUES(results),
 			updated_at = CURRENT_TIMESTAMP
-	`, displayQuery, query, mediaType, sortBy, indexerJSON, entry.ResultCount, resultsJSON)
+	`, displayQuery, query, mediaType, sortBy, sortDir, indexerJSON, entry.ResultCount, resultsJSON)
 	if err != nil {
 		return fmt.Errorf("保存搜索历史失败: %w", err)
 	}
@@ -69,7 +75,7 @@ func (s *Store) ListProwlarrSearchHistory(ctx context.Context, limit int) ([]Pro
 		limit = 20
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, display_query, query, media_type, sort_by, COALESCE(indexer_ids, '[]'), result_count, updated_at
+		SELECT id, display_query, query, media_type, sort_by, COALESCE(NULLIF(sort_dir, ''), 'desc'), COALESCE(indexer_ids, '[]'), result_count, updated_at
 		FROM prowlarr_search_history
 		ORDER BY updated_at DESC
 		LIMIT ?
@@ -82,7 +88,7 @@ func (s *Store) ListProwlarrSearchHistory(ctx context.Context, limit int) ([]Pro
 	for rows.Next() {
 		var row ProwlarrSearchHistory
 		var indexerRaw string
-		if err := rows.Scan(&row.ID, &row.DisplayQuery, &row.Query, &row.MediaType, &row.SortBy, &indexerRaw, &row.ResultCount, &row.SearchedAt); err != nil {
+		if err := rows.Scan(&row.ID, &row.DisplayQuery, &row.Query, &row.MediaType, &row.SortBy, &row.SortDir, &indexerRaw, &row.ResultCount, &row.SearchedAt); err != nil {
 			return nil, err
 		}
 		ids, err := ParseProwlarrIndexerIDs(indexerRaw)
@@ -102,10 +108,10 @@ func (s *Store) GetProwlarrSearchHistoryByID(ctx context.Context, id int64) (Pro
 	var row ProwlarrSearchHistory
 	var indexerRaw string
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, display_query, query, media_type, sort_by, COALESCE(indexer_ids, '[]'), result_count, updated_at, COALESCE(results, '[]')
+		SELECT id, display_query, query, media_type, sort_by, COALESCE(NULLIF(sort_dir, ''), 'desc'), COALESCE(indexer_ids, '[]'), result_count, updated_at, COALESCE(results, '[]')
 		FROM prowlarr_search_history
 		WHERE id = ?
-	`, id).Scan(&row.ID, &row.DisplayQuery, &row.Query, &row.MediaType, &row.SortBy, &indexerRaw, &row.ResultCount, &row.SearchedAt, &row.ResultsJSON)
+	`, id).Scan(&row.ID, &row.DisplayQuery, &row.Query, &row.MediaType, &row.SortBy, &row.SortDir, &indexerRaw, &row.ResultCount, &row.SearchedAt, &row.ResultsJSON)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ProwlarrSearchHistory{}, sql.ErrNoRows

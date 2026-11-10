@@ -18,6 +18,7 @@ import {
   mergeFurthestSeenIndex,
   type ProwlarrVisibleRange
 } from './prowlarrResultsProgress';
+import { sortProwlarrReleases } from './prowlarrReleaseSort';
 import { useProwlarrVirtualizeThreshold } from './useProwlarrVirtualizeThreshold';
 import type {
   ProwlarrConfig,
@@ -26,7 +27,8 @@ import type {
   ProwlarrRelease,
   ProwlarrSearchHistory,
   ProwlarrSearchType,
-  ProwlarrSortBy
+  ProwlarrSortBy,
+  ProwlarrSortDir
 } from './types';
 
 function formatBytes(n: number | null | undefined): string {
@@ -110,6 +112,7 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
   const [selectedIndexerIds, setSelectedIndexerIds] = useState<number[]>([]);
   const [searchType, setSearchType] = useState<ProwlarrSearchType>('movie');
   const [sortBy, setSortBy] = useState<ProwlarrSortBy>('seeders');
+  const [sortDir, setSortDir] = useState<ProwlarrSortDir>('desc');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<ProwlarrRelease[]>([]);
   const [resultsSearchType, setResultsSearchType] = useState<ProwlarrSearchType>('movie');
@@ -200,6 +203,7 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
       setQuery(entry.display_query);
       setSearchType(entry.media_type);
       setSortBy(entry.sort_by);
+      setSortDir(entry.sort_dir === 'asc' ? 'asc' : 'desc');
       setSelectedIndexerIds(entry.indexer_ids ?? []);
       setSelectedGuids(new Set());
       setBatchSummary(null);
@@ -250,6 +254,7 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
   const runSearch = useCallback(async (searchQuery: string, opts?: {
     type?: ProwlarrSearchType;
     sort?: ProwlarrSortBy;
+    order?: ProwlarrSortDir;
     indexerIds?: number[];
   }) => {
     const trimmed = searchQuery.trim();
@@ -259,6 +264,7 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
     }
     const type = opts?.type ?? searchType;
     const sort = opts?.sort ?? sortBy;
+    const order = opts?.order ?? sortDir;
     const indexerIds = opts?.indexerIds ?? selectedIndexerIds;
     setSearching(true);
     setSelectedGuids(new Set());
@@ -266,7 +272,7 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
     setBatchFailuresExpanded(false);
     setFurthestSeenIndex(-1);
     try {
-      const data = await api.searchProwlarr(trimmed, { type, sort, indexerIds });
+      const data = await api.searchProwlarr(trimmed, { type, sort, order, indexerIds });
       const items = data.items ?? [];
       setResults(items);
       setResultsSearchType(type);
@@ -280,7 +286,17 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
     } finally {
       setSearching(false);
     }
-  }, [hydrateSubmittedGuids, searchType, sortBy, selectedIndexerIds, showToast]);
+  }, [hydrateSubmittedGuids, searchType, sortBy, sortDir, selectedIndexerIds, showToast]);
+
+  function handleSortChange(next: ProwlarrSortBy) {
+    setSortBy(next);
+    setResults((current) => (current.length === 0 ? current : sortProwlarrReleases(current, next, sortDir)));
+  }
+
+  function handleSortDirChange(next: ProwlarrSortDir) {
+    setSortDir(next);
+    setResults((current) => (current.length === 0 ? current : sortProwlarrReleases(current, sortBy, next)));
+  }
 
   async function handleSearch(event: FormEvent) {
     event.preventDefault();
@@ -448,10 +464,18 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
           </label>
           <label>
             排序
-            <select value={sortBy} onChange={(event) => setSortBy(event.target.value as ProwlarrSortBy)}>
+            <select value={sortBy} onChange={(event) => handleSortChange(event.target.value as ProwlarrSortBy)}>
+              <option value="size">大小</option>
+              <option value="leechers">下载数</option>
               <option value="seeders">做种数</option>
-              <option value="size">体积</option>
               <option value="date">发布时间</option>
+            </select>
+          </label>
+          <label>
+            方向
+            <select value={sortDir} onChange={(event) => handleSortDirChange(event.target.value as ProwlarrSortDir)}>
+              <option value="desc">降序</option>
+              <option value="asc">升序</option>
             </select>
           </label>
         </div>

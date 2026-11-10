@@ -132,6 +132,7 @@ func (s *Server) handleProwlarrSearch(w http.ResponseWriter, r *http.Request) {
 		Query:               query,
 		Type:                prowlarr.NormalizeSearchType(queryValues.Get("type")),
 		Sort:                prowlarr.NormalizeSortBy(queryValues.Get("sort")),
+		Order:               prowlarr.NormalizeSortDir(queryValues.Get("order")),
 		IndexerIDs:          indexerIDs,
 		IndexerIDsSpecified: indexerIDsSpecified,
 		Limit:               limit,

@@ -24,6 +24,7 @@ import type {
   ProwlarrIndexerList,
   ProwlarrSearchType,
   ProwlarrSortBy,
+  ProwlarrSortDir,
   ProwlarrSubmittedGuidsResult,
   ProwlarrTestResult,
   OpenSubtitlesConfig,
@@ -192,6 +193,7 @@ export const api = {
     options: {
       type?: ProwlarrSearchType;
       sort?: ProwlarrSortBy;
+      order?: ProwlarrSortDir;
       indexerIds?: number[];
       limit?: number;
       offset?: number;
@@ -200,6 +202,7 @@ export const api = {
     const params = new URLSearchParams({ query });
     if (options.type) params.set('type', options.type);
     if (options.sort) params.set('sort', options.sort);
+    if (options.order) params.set('order', options.order);
     if (options.limit != null) params.set('limit', String(options.limit));
     if (options.offset != null) params.set('offset', String(options.offset));
     if (options.indexerIds !== undefined) {

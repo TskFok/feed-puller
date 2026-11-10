@@ -31,6 +31,7 @@ type ProwlarrSearchRequest struct {
 	Query               string
 	Type                prowlarr.SearchType
 	Sort                prowlarr.SortBy
+	Order               prowlarr.SortDir
 	IndexerIDs          []int64
 	IndexerIDsSpecified bool
 	Limit               int
@@ -139,6 +140,10 @@ func (s *Service) SearchProwlarr(ctx context.Context, req ProwlarrSearchRequest)
 	if sortBy == "" {
 		sortBy = prowlarr.SortBySeeders
 	}
+	sortDir := req.Order
+	if sortDir == "" {
+		sortDir = prowlarr.SortDirDesc
+	}
 	client := prowlarr.NewClient(cfg.URL, cfg.APIKey)
 	releases, err := client.Search(ctx, prowlarr.SearchInput{
 		Query:      normalized,
@@ -151,7 +156,7 @@ func (s *Service) SearchProwlarr(ctx context.Context, req ProwlarrSearchRequest)
 		return nil, fmt.Errorf("Prowlarr 搜索失败: %w", err)
 	}
 	releases = prowlarr.FilterTorrentReleases(releases)
-	prowlarr.SortReleases(releases, sortBy)
+	prowlarr.SortReleases(releases, sortBy, sortDir)
 	resultsJSON := "[]"
 	if raw, err := json.Marshal(releases); err == nil {
 		resultsJSON = string(raw)
@@ -161,6 +166,7 @@ func (s *Service) SearchProwlarr(ctx context.Context, req ProwlarrSearchRequest)
 		Query:        normalized,
 		MediaType:    string(searchType),
 		SortBy:       string(sortBy),
+		SortDir:      string(sortDir),
 		IndexerIDs:   indexerIDs,
 		ResultCount:  len(releases),
 		ResultsJSON:  resultsJSON,

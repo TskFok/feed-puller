@@ -129,7 +129,7 @@ func TestProwlarrSearch_EmptyIndexerParamSearchesAllTorrentIndexers(t *testing.T
 		"prowlarr_tv_subscription_id": "10",
 	})
 	mock.ExpectExec(regexp.QuoteMeta(`INSERT INTO prowlarr_search_history`)).
-		WithArgs("inception", "inception", "movie", "seeders", "[]", 1, prowlarrResultsJSONMatcher{}).
+		WithArgs("inception", "inception", "movie", "seeders", "desc", "[]", 1, prowlarrResultsJSONMatcher{}).
 		WillReturnResult(sqlmock.NewResult(1, 1))
 	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM prowlarr_search_history`)).
 		WithArgs(50).
@@ -161,8 +161,8 @@ func TestProwlarrSearchHistoryByID_ReturnsStoredResults(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM prowlarr_search_history`)).
 		WithArgs(int64(1)).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "display_query", "query", "media_type", "sort_by", "indexer_ids", "result_count", "updated_at", "results",
-		}).AddRow(int64(1), "Inception", "inception", "movie", "seeders", "[]", 1, now, `[{"guid":"g1","title":"Inception","protocol":"torrent","infoHash":"abc"}]`))
+			"id", "display_query", "query", "media_type", "sort_by", "sort_dir", "indexer_ids", "result_count", "updated_at", "results",
+		}).AddRow(int64(1), "Inception", "inception", "movie", "seeders", "desc", "[]", 1, now, `[{"guid":"g1","title":"Inception","protocol":"torrent","infoHash":"abc"}]`))
 
 	req := authRequest(httptest.NewRequest(http.MethodGet, "/api/prowlarr/search-history/1", nil))
 	rec := httptest.NewRecorder()

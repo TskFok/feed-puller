@@ -54,14 +54,14 @@ func TestListProwlarrSearchHistory(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM prowlarr_search_history`)).
 		WithArgs(20).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "display_query", "query", "media_type", "sort_by", "indexer_ids", "result_count", "updated_at",
-		}).AddRow(int64(1), "Inception", "inception", "movie", "seeders", "[]", 5, now))
+			"id", "display_query", "query", "media_type", "sort_by", "sort_dir", "indexer_ids", "result_count", "updated_at",
+		}).AddRow(int64(1), "Inception", "inception", "movie", "seeders", "asc", "[]", 5, now))
 
 	items, err := s.ListProwlarrSearchHistory(context.Background(), 20)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 1 || items[0].DisplayQuery != "Inception" {
+	if len(items) != 1 || items[0].DisplayQuery != "Inception" || items[0].SortDir != "asc" {
 		t.Fatalf("unexpected items: %+v", items)
 	}
 }
@@ -79,8 +79,8 @@ func TestGetProwlarrSearchHistoryByID(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM prowlarr_search_history`)).
 		WithArgs(int64(1)).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "display_query", "query", "media_type", "sort_by", "indexer_ids", "result_count", "updated_at", "results",
-		}).AddRow(int64(1), "Inception", "inception", "movie", "seeders", "[]", 1, now, `[{"guid":"g1","title":"Inception","protocol":"torrent"}]`))
+			"id", "display_query", "query", "media_type", "sort_by", "sort_dir", "indexer_ids", "result_count", "updated_at", "results",
+		}).AddRow(int64(1), "Inception", "inception", "movie", "seeders", "desc", "[]", 1, now, `[{"guid":"g1","title":"Inception","protocol":"torrent"}]`))
 
 	entry, err := s.GetProwlarrSearchHistoryByID(context.Background(), 1)
 	if err != nil {

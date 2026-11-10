@@ -118,6 +118,8 @@ var migrations = []string{
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`ALTER TABLE prowlarr_search_history
 		ADD COLUMN IF NOT EXISTS results MEDIUMTEXT NOT NULL DEFAULT '[]'`,
+	`ALTER TABLE prowlarr_search_history
+		ADD COLUMN IF NOT EXISTS sort_dir VARCHAR(4) NOT NULL DEFAULT 'desc'`,
 	`CREATE TABLE IF NOT EXISTS feishu_notify_history (
 		id BIGINT PRIMARY KEY AUTO_INCREMENT,
 		event_type ENUM('complete', 'fail', 'test') NOT NULL,

@@ -1295,7 +1295,8 @@ describe('ProwlarrSearchView', () => {
                 display_query: 'Inception',
                 query: 'inception',
                 media_type: 'movie',
-                sort_by: 'seeders',
+                sort_by: 'size',
+                sort_dir: 'asc',
                 indexer_ids: [],
                 result_count: 1,
                 searched_at: '2026-01-01T00:00:00Z'
@@ -1312,7 +1313,8 @@ describe('ProwlarrSearchView', () => {
             display_query: 'Inception',
             query: 'inception',
             media_type: 'movie',
-            sort_by: 'seeders',
+            sort_by: 'size',
+            sort_dir: 'asc',
             indexer_ids: [],
             result_count: 1,
             searched_at: '2026-01-01T00:00:00Z',
@@ -1357,6 +1359,8 @@ describe('ProwlarrSearchView', () => {
 
     expect(await screen.findByText('Cached Inception')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: '搜索历史' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('排序')).toHaveValue('size');
+    expect(screen.getByLabelText('方向')).toHaveValue('asc');
     expect(searchCalls).toBe(0);
   });
 
@@ -1425,5 +1429,100 @@ describe('ProwlarrSearchView', () => {
 
     await waitFor(() => expect(screen.getByText('已浏览 18 / 共 18 条')).toBeInTheDocument());
     expect(screen.getByText('· 已浏览全部结果')).toBeInTheDocument();
+  });
+
+  it('切换排序会立即重排当前搜索结果', async () => {
+    let searchCalls = 0;
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === '/api/settings/prowlarr') {
+        return configuredProwlarrResponse();
+      }
+      if (path === '/api/prowlarr/indexers') {
+        return jsonResponse({ items: [] });
+      }
+      if (path.startsWith('/api/prowlarr/search-history')) {
+        return jsonResponse({ items: [] });
+      }
+      if (path.startsWith('/api/prowlarr/search?')) {
+        searchCalls += 1;
+        return jsonResponse({
+          items: [
+            {
+              guid: 'small',
+              title: 'Small Old',
+              indexer: 'Tracker',
+              indexerId: 1,
+              size: 100,
+              seeders: 1,
+              leechers: 9,
+              protocol: 'torrent',
+              publishDate: '2020-01-01T00:00:00Z'
+            },
+            {
+              guid: 'big',
+              title: 'Big New',
+              indexer: 'Tracker',
+              indexerId: 1,
+              size: 300,
+              seeders: 2,
+              leechers: 1,
+              protocol: 'torrent',
+              publishDate: '2024-01-01T00:00:00Z'
+            },
+            {
+              guid: 'mid',
+              title: 'Mid Seeds',
+              indexer: 'Tracker',
+              indexerId: 1,
+              size: 200,
+              seeders: 8,
+              leechers: 4,
+              protocol: 'torrent',
+              publishDate: '2022-01-01T00:00:00Z'
+            }
+          ]
+        });
+      }
+      if (path === '/api/prowlarr/submitted-guids') {
+        return submittedGuidsResponse();
+      }
+      return jsonResponse({});
+    });
+
+    render(
+      <ToastProvider>
+        <ProwlarrSearchView />
+      </ToastProvider>
+    );
+
+    expect(screen.getByRole('option', { name: '大小' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '下载数' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '做种数' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '发布时间' })).toBeInTheDocument();
+    expect(screen.getByLabelText('方向')).toHaveValue('desc');
+
+    fireEvent.change(screen.getByLabelText('关键词'), { target: { value: 'Inception' } });
+    fireEvent.click(screen.getByRole('button', { name: '搜索' }));
+    expect(await screen.findByText('Small Old')).toBeInTheDocument();
+
+    const titles = () => screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(titles()).toEqual(['Small Old', 'Big New', 'Mid Seeds']);
+
+    fireEvent.change(screen.getByLabelText('排序'), { target: { value: 'size' } });
+    expect(titles()).toEqual(['Big New', 'Mid Seeds', 'Small Old']);
+
+    fireEvent.change(screen.getByLabelText('排序'), { target: { value: 'leechers' } });
+    expect(titles()).toEqual(['Small Old', 'Mid Seeds', 'Big New']);
+
+    fireEvent.change(screen.getByLabelText('排序'), { target: { value: 'seeders' } });
+    expect(titles()).toEqual(['Mid Seeds', 'Big New', 'Small Old']);
+
+    fireEvent.change(screen.getByLabelText('排序'), { target: { value: 'date' } });
+    expect(titles()).toEqual(['Big New', 'Mid Seeds', 'Small Old']);
+
+    fireEvent.change(screen.getByLabelText('方向'), { target: { value: 'asc' } });
+    expect(titles()).toEqual(['Small Old', 'Mid Seeds', 'Big New']);
+    expect(searchCalls).toBe(1);
   });
 });

@@ -1,18 +1,13 @@
-# 设置页 — 页面覆盖
+# 设置
 
 继承 `design-system/MASTER.md`。
 
-## 布局
+- `.settings-grid` 为两列瀑布，窄屏一列；每块是一个 `.settings-panel`。
+- 外观：深色、浅色、跟随系统。
+- 飞书绑定弹窗使用 `AnimatedModal` 与 `.feishu-qr-inline`。
 
-- 网格：`.settings-grid`（大屏两列，小屏单列）
-- 面板：`.settings-panel` 玻璃卡片
-- 全宽区块：`.feishu-setup-guide`（`grid-column: 1 / -1`）
+## AI 配置
 
-## 外观
-
-- 主题切换：`.theme-toggle-group` / `.theme-toggle-btn`
-- 选项：玻璃暗色、玻璃浅色、跟随系统
-
-## 飞书
-
-- 绑定弹窗：`AnimatedModal` + `panelClassName="bind-feishu-modal"` + 扫码容器 `.feishu-qr-inline`
+- 位于外观之后，`#ai-config` 会滚动到这里。
+- 每条配置可检查连通、编辑、删除。
+- 新增与编辑使用 `.ai-config-form-modal`，仅字段区滚动。

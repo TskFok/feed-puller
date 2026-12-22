@@ -12,8 +12,8 @@ const constants = readFileSync(join(root, 'web/src/prowlarrLayoutConstants.ts'),
 
 const EXPECTED = {
   rowGap: 14,
-  cardIntrinsic: 301,
-  rowEstimate: 301,
+  cardIntrinsic: 289,
+  rowEstimate: 289,
   virtualThreshold: 30
 };
 
@@ -43,11 +43,11 @@ if (rowGap !== EXPECTED.rowGap || cardIntrinsic !== EXPECTED.cardIntrinsic || ro
   process.exit(1);
 }
 
-const thresholdMatch = readFileSync(join(root, 'web/src/glassConstants.ts'), 'utf8').match(
-  /PROWLARR_VIRTUALIZE_THRESHOLD = (\d+)/
+const thresholdMatch = readFileSync(join(root, 'web/src/prowlarrVirtualizeThreshold.ts'), 'utf8').match(
+  /PROWLARR_VIRTUALIZE_BASE_THRESHOLD = (\d+)/
 );
 if (!thresholdMatch || Number(thresholdMatch[1]) !== EXPECTED.virtualThreshold) {
-  console.error(`glassConstants.ts PROWLARR_VIRTUALIZE_THRESHOLD 应为 ${EXPECTED.virtualThreshold}`);
+  console.error(`prowlarrVirtualizeThreshold.ts PROWLARR_VIRTUALIZE_BASE_THRESHOLD 应为 ${EXPECTED.virtualThreshold}`);
   process.exit(1);
 }
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mockLoggedIn, resetClientState } from './helpers/mock-api';
-import { mockProwlarrConfigured, mockProwlarrSearchResults, scrollAppWorkspace } from './helpers/glass';
+import { mockProwlarrConfigured, mockProwlarrSearchResults, scrollAppWorkspace } from './helpers/prowlarr';
 
 test.describe('Prowlarr 虚拟滚动', () => {
   test.beforeEach(async ({ page }) => {

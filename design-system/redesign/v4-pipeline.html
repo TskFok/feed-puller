@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>feed-puller 流水线</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2064%2064%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20role%3D%22img%22%20aria-label%3D%22feed-puller%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22bg%22%20x1%3D%2210%22%20y1%3D%228%22%20x2%3D%2256%22%20y2%3D%2256%22%20gradientUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%230D9488%22%20%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2314B8A6%22%20%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22accent%22%20x1%3D%2224%22%20y1%3D%2214%22%20x2%3D%2248%22%20y2%3D%2250%22%20gradientUnits%3D%22userSpaceOnUse%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23F97316%22%20stop-opacity%3D%220.9%22%20%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23FB923C%22%20stop-opacity%3D%220.2%22%20%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3Cfilter%20id%3D%22shadow%22%20x%3D%2210%22%20y%3D%2210%22%20width%3D%2244%22%20height%3D%2244%22%20filterUnits%3D%22userSpaceOnUse%22%20color-interpolation-filters%3D%22sRGB%22%3E%0A%20%20%20%20%20%20%3CfeDropShadow%20dx%3D%220%22%20dy%3D%222%22%20stdDeviation%3D%222%22%20flood-color%3D%22%23042F2E%22%20flood-opacity%3D%220.22%22%20%2F%3E%0A%20%20%20%20%3C%2Ffilter%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2260%22%20height%3D%2260%22%20rx%3D%2216%22%20fill%3D%22url(%23bg)%22%20%2F%3E%0A%20%20%3Cpath%0A%20%20%20%20d%3D%22M48%2018.5C48%2015.4624%2045.5376%2013%2042.5%2013H31.5C28.4624%2013%2026%2015.4624%2026%2018.5V45.5C26%2048.5376%2028.4624%2051%2031.5%2051H42.5C45.5376%2051%2048%2048.5376%2048%2045.5V18.5Z%22%0A%20%20%20%20fill%3D%22url(%23accent)%22%0A%20%20%20%20opacity%3D%220.34%22%0A%20%20%2F%3E%0A%20%20%3Cg%20filter%3D%22url(%23shadow)%22%20stroke%3D%22%23F8FAFC%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%0A%20%20%20%20%3Cpath%20d%3D%22M18%2018V46%22%20stroke-width%3D%227%22%20%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M18%2018H34%22%20stroke-width%3D%227%22%20%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M18%2032H30%22%20stroke-width%3D%227%22%20%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M41%2018C46%2018%2050%2022%2050%2027C50%2032%2046%2036%2041%2036H36V18H41Z%22%20fill%3D%22%23F8FAFC%22%20stroke-width%3D%224%22%20%2F%3E%0A%20%20%20%20%3Cpath%20d%3D%22M36%2027H42%22%20stroke%3D%22%230F172A%22%20stroke-opacity%3D%220.08%22%20stroke-width%3D%222.5%22%20%2F%3E%0A%20%20%3C%2Fg%3E%0A%3C%2Fsvg%3E%0A">
+<style>
+/* ---------- 基础层：四个版本共用的结构样式，外观由各版本的变量与覆盖决定 ---------- */
+*{box-sizing:border-box;min-width:0}
+html{color-scheme:light;-webkit-text-size-adjust:100%}
+html[data-theme=dark]{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
+button:disabled{cursor:not-allowed;opacity:.45}
+a{color:inherit}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+ul,ol{list-style:none}
+svg{flex:none;display:block}
+small{font-size:13px;color:var(--mute);font-weight:400}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mute{color:var(--mute)}
+.row{display:flex;align-items:center;gap:8px}
+.wrap{flex-wrap:wrap}
+.grow{flex:1}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);font-weight:600;font-size:14px;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.btn.pri:hover:not(:disabled){filter:brightness(1.08);border-color:var(--acc)}
+.btn.bad{color:var(--bad);border-color:currentColor;background:none}
+.btn.solidbad{background:var(--badbg);border-color:var(--badbg);color:var(--onbad)}
+.ib{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:var(--r);color:var(--mute);flex:none}
+.ib:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+.ib.bad:hover{color:var(--bad)}
+
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;white-space:nowrap;color:var(--mute)}
+.tag::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}.tag.run{color:var(--acc)}.tag.new{color:var(--warn)}
+
+input:not([type=checkbox],[type=radio]),select,textarea{width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--field);border-radius:var(--r);background:var(--panel)}
+textarea{resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+select{appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-size:5px 5px;background-position:right 17px center,right 12px center;background-repeat:no-repeat}
+input::placeholder,textarea::placeholder{color:var(--mute);opacity:.8}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;margin:0;accent-color:var(--acc);flex:none}
+.f{display:grid;gap:6px;align-content:start}
+.f>span{font-weight:600;font-size:14px}
+.fs{display:grid;gap:14px;align-content:start}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.sw{display:flex;gap:12px;align-items:flex-start;cursor:pointer;font-weight:600;font-size:14px;min-height:28px}
+.sw small{display:block}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw i{flex:none;width:36px;height:22px;border-radius:22px;background:var(--off);position:relative;transition:background .15s}
+.sw i::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.sw input:checked+i{background:var(--acc)}
+.sw input:checked+i::after{transform:translateX(14px)}
+.sw input:focus-visible+i{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);padding:3px;gap:2px;background:var(--panel);max-width:100%;overflow-x:auto}
+.seg label{position:relative;cursor:pointer;flex:none}
+.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%}
+.seg span{display:flex;align-items:center;gap:6px;padding:0 12px;min-height:30px;border-radius:calc(var(--r) - 2px);font-weight:600;font-size:14px;color:var(--mute);white-space:nowrap}
+.seg input:checked+span{background:var(--ink);color:var(--bg)}
+.seg input:focus-visible+span{outline:2px solid var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:99px;font-size:14px;font-weight:600;color:var(--mute)}
+.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:13px;font-weight:600;color:var(--mute);padding:10px 12px;white-space:nowrap}
+td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:middle}
+td.t{max-width:0;width:40%}td.p{max-width:0;width:26%}
+td.a{width:1%;white-space:nowrap;text-align:right}
+td.n{white-space:nowrap}
+.pager{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;justify-content:space-between;padding:12px;font-size:14px;color:var(--mute)}
+.pager select{width:auto;min-height:36px;padding-block:4px}
+.pager .row{white-space:nowrap}
+.empty{padding:48px 16px;text-align:center;color:var(--mute)}
+.empty b{display:block;color:var(--ink);font-size:17px}
+
+.bar{height:6px;border-radius:6px;background:var(--off);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:inherit;transition:width 1s linear}
+
+dialog{border:0;padding:0;color:var(--ink);background:var(--panel);width:min(720px,calc(100vw - 24px));max-height:min(860px,calc(100dvh - 24px));border-radius:calc(var(--r)*1.5);box-shadow:0 24px 80px #0006;overflow:hidden}
+dialog[open]{display:flex}
+dialog::backdrop{background:#0009}
+dialog.s{width:min(460px,calc(100vw - 24px))}
+dialog.l{width:min(1040px,calc(100vw - 24px))}
+.dlg{display:flex;flex-direction:column;flex:1;max-height:inherit}
+.dh{display:flex;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line)}
+.dh h2{font-size:19px;line-height:1.3}
+.dh div{flex:1}
+.db{padding:20px;overflow:auto;display:grid;gap:26px;flex:1;align-content:start}
+.db.flush{padding:0;gap:0}
+.df{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--line)}
+.fs>h3{font-size:15px}.fs>.seg,.login .seg{justify-self:start}
+td.a .row{flex-wrap:nowrap;justify-content:flex-end}
+.mob{display:none}
+.nextrun{padding:10px 12px;border-radius:var(--r);background:var(--hover);font-size:14px}
+form:has([name=kind][value=interval]:checked) .cronbox,form:has([name=kind][value=cron]:checked) .intbox,form:not(:has([name=ai]:checked)) .aibox{display:none}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.presets button{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font-weight:600}
+.presets button small{display:block;line-height:1.35}
+.presets button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.pick{display:flex;gap:12px;align-items:center;padding:12px 20px;border-top:1px solid var(--line);cursor:pointer}
+.pick:hover{background:var(--hover)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line)}
+.tools select{width:auto;min-height:36px;padding-block:4px}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--hover);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+.steps{display:grid;gap:10px}
+.steps li{display:flex;gap:10px;align-items:flex-start}
+.steps svg{margin-top:2px}
+
+.sbar{position:relative;display:flex;gap:8px}
+.sbar>svg{position:absolute;left:14px;top:50%;translate:0 -50%;color:var(--mute);pointer-events:none}
+.sbar input{padding-left:42px;min-height:46px;font-size:16px}
+.sbar .btn{min-height:46px}
+.sform{display:grid;gap:14px}
+.sopt{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.sk{height:64px;border-radius:var(--r);background:var(--hover);animation:pulse 1.2s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.45}}
+
+#toast{position:fixed;inset:auto 16px 20px auto;display:grid;gap:8px;z-index:90;border:0;padding:0;margin:0;background:none;overflow:visible;width:min(360px,calc(100vw - 32px))}
+#toast div{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:var(--r);background:var(--ink);color:var(--bg);font-weight:600;font-size:14px;box-shadow:0 8px 30px #0004}
+#toast span{flex:1}
+#toast button{text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.qr{width:190px;height:190px;margin:auto;border:1px dashed var(--field);border-radius:var(--r);display:grid;place-items:center;text-align:center;padding:16px;color:var(--mute);font-size:14px}
+.dragover{outline:2px dashed var(--acc);outline-offset:-2px}
+[draggable=true]{cursor:grab}
+
+@media(max-width:700px){
+  .btn,.ib{min-height:44px}.ib{width:44px}
+  input:not([type=checkbox],[type=radio]),select,textarea{font-size:16px;min-height:44px}
+  .two{grid-template-columns:minmax(0,1fr)}
+  .seg span{min-height:38px}.chip{min-height:40px}
+  .stack thead{display:none}
+  .stack,.stack tbody{display:block}
+  .stack tr{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:14px;border-top:1px solid var(--line)}
+  .stack td,.stack td.t,.stack td.p,.stack td.a{display:flex;gap:12px;width:auto;max-width:none;padding:0;border:0;text-align:left;white-space:normal;align-items:baseline}
+  .stack td[data-l]::before{content:attr(data-l);flex:none;width:5em;color:var(--mute);font-size:13px}
+  .stack td.t{font-weight:600}
+  .stack .cut{white-space:normal;overflow-wrap:anywhere}
+  .stack td.a{padding-top:6px;flex-wrap:wrap}
+  .stack td:empty{display:none}.stack td.a .row{flex-wrap:wrap;justify-content:flex-start}
+  .mob{display:contents}
+  dialog,dialog.l,dialog.s{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:16px 16px 0 0;max-height:94dvh}
+}
+@media(prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}
+
+/* ---------- 版本外观：流水线 ---------- */
+:root{--font:"Avenir Next","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,sans-serif;--r:12px;
+--bg:#fff;--panel:#fff;--ink:#14161c;--mute:#5b606b;--line:#e0e2e7;--field:#a2a7b3;--hover:#f1f2f4;--off:#d3d6dd;--acc:#1457d9;--on:#fff;--ok:#0c7a45;--bad:#c4300c;--warn:#7d5600;--badbg:#c4300c;--onbad:#fff;
+--c1:#ffd23f;--c2:#6db3ff;--c3:#ff7d5c;--c4:#5fd38d;--oc:#14161c;--card:#fff}
+html[data-theme=dark]{--bg:#15171c;--panel:#20232a;--ink:#f3f4f7;--mute:#a9afbc;--line:#343842;--field:#5f6573;--hover:#2a2e37;--off:#474c59;--acc:#7db6ff;--on:#071a38;--ok:#6fdc9d;--bad:#ff9478;--warn:#ffd35c;--badbg:#ff9478;--onbad:#330b00;
+--c1:#6b5200;--c2:#17417a;--c3:#7c2a14;--c4:#14593a;--oc:#fff;--card:#20232a}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.app{display:grid;grid-template-columns:92px minmax(0,1fr);min-height:100dvh}
+.rail{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;background:var(--ink);color:var(--bg)}
+html[data-theme=dark] .rail{background:#0c0d11;color:#f3f4f7}
+.rail .brand{padding:6px 0 14px}
+.rail nav{display:grid;gap:4px;width:100%}
+.rail a{display:grid;justify-items:center;gap:4px;padding:10px 0;border-radius:14px;text-decoration:none;font-size:13px;font-weight:600;position:relative;color:#c3c6d0}
+.rail a:hover{color:#fff}.rail a[aria-current]{background:var(--c1);color:var(--oc)}
+.rail b{position:absolute;top:5px;right:16px;background:var(--c3);color:var(--oc);border-radius:9px;padding:0 6px;font-size:13px;line-height:18px}
+.rail .out{margin-top:auto}
+.hd{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:22px 28px 18px}
+.hd h1{font-size:32px;line-height:1.1;margin-right:auto;letter-spacing:-.01em}
+.hd p{font-size:14px;color:var(--mute)}
+.home{display:flex;flex-direction:column;min-height:100dvh}
+.board{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.col{padding:18px 16px 28px;color:var(--oc);display:flex;flex-direction:column;gap:10px}
+.col.c1{background:var(--c1)}.col.c2{background:var(--c2)}.col.c3{background:var(--c3)}.col.c4{background:var(--c4)}
+.col header{display:flex;align-items:center;gap:10px;min-height:44px;margin-bottom:4px}
+.col header h2{font-size:20px;line-height:1.1}.col header b{font-size:36px;line-height:1;font-weight:700;margin-left:auto;font-variant-numeric:tabular-nums}
+.col>p{font-size:14px;font-weight:600}
+.col.dragover{outline:4px dashed var(--oc);outline-offset:-10px}
+.k{background:var(--card);color:var(--ink);border-radius:14px;padding:14px;display:grid;gap:8px}
+.k[draggable=true]:hover{box-shadow:0 6px 18px #0003}
+.k h3{font-size:16px;line-height:1.3;display:flex;gap:8px}.k h3 span:last-child{margin-left:auto;flex:none}
+.k small{overflow-wrap:anywhere}.k .st{display:flex;justify-content:space-between;font-size:14px;gap:8px}
+.k .why{color:var(--bad);font-size:14px;font-weight:600}
+.k .btn{min-height:34px;padding:0 12px}
+.none{border:2px dashed color-mix(in srgb,var(--oc) 45%,transparent);border-radius:14px;padding:26px 14px;text-align:center;font-weight:600;font-size:14px}
+.more{color:inherit;font-weight:700;padding:8px 0}
+.col header .btn{background:var(--oc);border-color:var(--oc);color:var(--card);min-height:36px}html[data-theme=dark] .col header .btn{color:#15171c}
+.ct{padding:0 28px 60px}
+.tabs{display:flex;gap:6px;overflow-x:auto}.tabs a{text-decoration:none;font-weight:600;padding:8px 16px;border-radius:99px;background:var(--hover);white-space:nowrap}.tabs a[aria-current]{background:var(--c1);color:var(--oc)}.tabs b{margin-left:6px}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+.sc{border:2px solid var(--line);border-radius:18px;padding:18px;display:grid;gap:14px;align-content:space-between}
+.sc:hover{border-color:var(--field)}.sc.offr{background:var(--hover)}.sc.er{border-color:var(--bad)}
+.sc header{display:flex;gap:10px;align-items:flex-start}.sc h2{font-size:19px;line-height:1.3}.sc header div{flex:1}
+.sc .sw{padding-top:2px}
+.dots{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
+.dots i{height:26px;border-radius:6px;background:var(--off);font:600 13px/26px var(--font);text-align:center;font-variant-numeric:tabular-nums;color:var(--ink)}
+.dots .completed{background:var(--c4);color:var(--oc)}.dots .active{background:var(--c2);color:var(--oc)}.dots .pending{background:var(--c1);color:var(--oc)}.dots .failed,.dots .lost{background:var(--c3);color:var(--oc)}
+.sc .rowx{display:flex;align-items:center;gap:2px}.sc .rowx .btn{margin-right:auto}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);padding-bottom:16px}.key span{display:flex;gap:6px;align-items:center}.key i{width:14px;height:14px;border-radius:4px}
+.find{background:var(--c1);color:var(--oc);padding:24px 28px 26px}
+.find .hd{padding:0 0 18px}.find .tabs a{background:transparent;color:var(--oc);border:2px solid var(--oc)}.find .tabs a[aria-current]{background:var(--oc);color:var(--c1)}
+.find .sbar input,.find .btn,.find .seg,.find .chip{border-color:transparent;background:var(--card);color:var(--ink)}.find .sbar>svg{color:var(--mute)}
+.find .btn.pri{background:var(--oc);color:var(--c1)}.find .seg span{color:var(--mute)}.find .seg input:checked+span,.find .chip[aria-pressed=true]{background:var(--oc);color:var(--c1)}
+.find .sbar input{min-height:56px;font-size:18px}.find .sbar .btn{min-height:56px;padding:0 24px}
+.find :focus-visible{outline-color:var(--oc)}
+.rtools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:18px 0 12px}.rtools select{width:auto;min-height:36px;padding-block:4px}
+.rels{display:grid;gap:8px}
+.rel{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;gap:4px 14px;align-items:center;border:2px solid var(--line);border-radius:14px;padding:12px 14px}
+.rel.on{border-color:var(--ink)}.rel h3{font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.rel dl{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px}.rel dl div{display:flex;gap:5px}.rel dt{color:var(--mute)}.rel dd{font-weight:600}
+.rel .seed dd{background:var(--c4);color:var(--oc);border-radius:6px;padding:0 7px}.rel .low dd{background:var(--c3)}
+.rel>input,.rel>.btn,.rel .sent{grid-row:1/3}.rel>.btn{grid-column:4}.rel .sent{grid-column:3}
+.sheet{border:2px solid var(--line);border-radius:16px;overflow:hidden}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.tile{border-radius:18px;padding:18px;min-height:150px;display:flex;flex-direction:column;background:var(--hover);width:100%}
+.tile:hover{box-shadow:inset 0 0 0 2px var(--ink)}
+.tile h2{font-size:20px;margin-top:auto}.tile .row{justify-content:space-between;width:100%}.tile.todo{background:var(--c1);color:var(--oc)}.tile.todo small{color:inherit}
+.tile small{width:100%}
+.sech{display:flex;align-items:center;gap:10px;padding:34px 0 12px}.sech h2{font-size:22px;margin-right:auto}
+.login{min-height:100dvh;display:grid;grid-template-columns:repeat(4,1fr)}
+.login>i{min-height:100%}.login section{position:fixed;inset:0;margin:auto;height:fit-content;width:min(420px,calc(100vw - 32px));background:var(--panel);border-radius:24px;padding:32px;display:grid;gap:18px}.login h1{font-size:32px;line-height:1.1}
+.note{color:var(--mute);font-size:13px}
+@media(max-width:1180px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){
+ .app{display:block;padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+ .rail{position:fixed;inset:auto 0 0;top:auto;height:auto;flex-direction:row;padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:20}.rail .brand,.rail .out{display:none}.rail nav{grid-template-columns:repeat(5,1fr)}.rail a{padding:7px 0;gap:2px}.rail b{right:8px;top:2px}
+ .home{min-height:0}.hd{padding:16px}.hd h1{font-size:26px}.ct{padding:0 16px 30px}.find{padding:16px}
+ .board{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;min-height:calc(100dvh - 190px)}.col{flex:0 0 86%;scroll-snap-align:start}
+ .sgrid{grid-template-columns:minmax(0,1fr)}.find .sbar input{font-size:16px}.find .sbar .btn{padding:0 16px}
+ .rel{grid-template-columns:20px minmax(0,1fr)}.rel>.btn{grid-column:2;grid-row:3;margin-top:6px}.rel>input{grid-row:1}.rel .sent{grid-column:2;grid-row:4}
+ #toast{bottom:86px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<div id="toast" role="status" aria-live="polite" popover="manual"></div>
+<script>
+/* 图标取自 lucide（ISC），与项目现用的 lucide-react 一致 */
+const ICONS={
+ "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>",
+ "x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>",
+ "left": "<path d=\"m15 18-6-6 6-6\"/>",
+ "right": "<path d=\"m9 18 6-6-6-6\"/>",
+ "down": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>",
+ "refresh": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\"/><path d=\"M8 16H3v5\"/>",
+ "spark": "<path d=\"M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z\"/><path d=\"M20 3v4\"/><path d=\"M22 5h-4\"/><path d=\"M4 17v2\"/><path d=\"M5 18H3\"/>",
+ "edit": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>",
+ "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>",
+ "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/><line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\"/><line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\"/>",
+ "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>",
+ "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>",
+ "desc": "<path d=\"m3 16 4 4 4-4\"/><path d=\"M7 20V4\"/><path d=\"M11 4h10\"/><path d=\"M11 8h7\"/><path d=\"M11 12h4\"/>",
+ "asc": "<path d=\"m3 8 4-4 4 4\"/><path d=\"M7 4v16\"/><path d=\"M11 12h4\"/><path d=\"M11 16h7\"/><path d=\"M11 20h10\"/>",
+ "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>",
+ "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>",
+ "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\"/><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\"/>",
+ "globe": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/>",
+ "user": "<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/>",
+ "bell": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>",
+ "check": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>",
+ "circle": "<circle cx=\"12\" cy=\"12\" r=\"10\"/>",
+ "qr": "<rect width=\"5\" height=\"5\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"5\" height=\"5\" x=\"16\" y=\"3\" rx=\"1\"/><rect width=\"5\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/><path d=\"M21 16h-3a2 2 0 0 0-2 2v3\"/><path d=\"M21 21v.01\"/><path d=\"M12 7v3a2 2 0 0 1-2 2H7\"/><path d=\"M3 12h.01\"/><path d=\"M12 3h.01\"/><path d=\"M12 16v.01\"/><path d=\"M16 12h1\"/><path d=\"M21 12v.01\"/><path d=\"M12 21v-1\"/>",
+ "send": "<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\"/><path d=\"m21.854 2.147-10.94 10.939\"/>",
+ "plug": "<path d=\"M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z\"/><path d=\"m2 22 3-3\"/><path d=\"M7.5 13.5 10 11\"/><path d=\"M10.5 16.5 13 14\"/><path d=\"m18 3-4 4h6l-4 4\"/>",
+ "rss": "<path d=\"M4 11a9 9 0 0 1 9 9\"/><path d=\"M4 4a16 16 0 0 1 16 16\"/><circle cx=\"5\" cy=\"19\" r=\"1\"/>",
+ "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>",
+ "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>",
+ "logout": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\"/><polyline points=\"16 17 21 12 16 7\"/><line x1=\"21\" x2=\"9\" y1=\"12\" y2=\"12\"/>",
+ "warn": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>",
+ "grip": "<circle cx=\"9\" cy=\"12\" r=\"1\"/><circle cx=\"9\" cy=\"5\" r=\"1\"/><circle cx=\"9\" cy=\"19\" r=\"1\"/><circle cx=\"15\" cy=\"12\" r=\"1\"/><circle cx=\"15\" cy=\"5\" r=\"1\"/><circle cx=\"15\" cy=\"19\" r=\"1\"/>",
+ "subs": "<rect width=\"18\" height=\"14\" x=\"3\" y=\"5\" rx=\"2\" ry=\"2\"/><path d=\"M7 15h4M15 15h2M7 11h2M13 11h4\"/>",
+ "list": "<path d=\"M3 12h.01\"/><path d=\"M3 18h.01\"/><path d=\"M3 6h.01\"/><path d=\"M8 12h13\"/><path d=\"M8 18h13\"/><path d=\"M8 6h13\"/>",
+ "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>",
+ "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><polyline points=\"12 6 12 12 16 14\"/>",
+ "film": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M7 3v18\"/><path d=\"M3 7.5h4\"/><path d=\"M3 12h18\"/><path d=\"M3 16.5h4\"/><path d=\"M17 3v18\"/><path d=\"M17 7.5h4\"/><path d=\"M17 16.5h4\"/>",
+ "board": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/><path d=\"M15 3v18\"/>"
+};
+/* ================= 基础层：示例数据 + 交互。四个版本共用同一份，界面由各版本的 V 对象渲染 ================= */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const ic=(n,s=18,c='')=>`<svg class="${c}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]||''}</svg>`;
+const M=6e4,H=60*M,D=24*H,T0=Date.now();
+const p2=n=>String(n).padStart(2,'0');
+const hm=t=>{const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())};
+const full=t=>{const d=new Date(t);return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${hm(t)}`};
+const day0=(t=Date.now())=>{const d=new Date(t);d.setHours(0,0,0,0);return +d};
+const when=t=>{if(!t)return'—';const k=Math.round((day0(t)-day0())/D);return k===0?hm(t):k===-1?'昨天 '+hm(t):k===1?'明天 '+hm(t):full(t).slice(5)};
+const rel=t=>{if(!t)return'—';const d=t-Date.now(),a=Math.abs(d),w=d>0?'后':'前';return a<M?(d>0?'即将':'刚刚'):a<H?Math.round(a/M)+' 分钟'+w:a<D?Math.round(a/H)+' 小时'+w:Math.round(a/D)+' 天'+w};
+const tm=(t,f=rel)=>`<time title="${t?full(t):''}">${f(t)}</time>`;
+const bytes=n=>{if(n==null)return'未知';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i?1:0)+' '+u[i]};
+const MB=1048576;
+
+/* 五段 crontab 解析：用于“下次拉取”的即时推算 */
+const cronField=(f,min,max)=>{const s=new Set();for(const part of f.split(',')){const m=part.match(/^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/);if(!m||m[2]==='0')return null;let lo=min,hi=max;if(m[1]!=='*'){const r=m[1].split('-').map(Number);lo=r[0];hi=r[1]??(m[2]?max:r[0])}if(lo<min||hi>max||lo>hi)return null;for(let i=lo;i<=hi;i+=+(m[2]||1))s.add(i)}return s};
+const cronParse=e=>{e=({'@hourly':'0 * * * *','@daily':'0 0 * * *','@weekly':'0 0 * * 0'})[e.trim()]||e.trim();const a=e.split(/\s+/);if(a.length!==5)return null;const r=[[0,59],[0,23],[1,31],[1,12],[0,7]].map((b,i)=>cronField(a[i],...b));if(r.some(x=>!x))return null;if(r[4].has(7))r[4].add(0);r.dom=a[2]!=='*';r.dow=a[4]!=='*';return r};
+function runs(s,from,to,limit=999){const out=[];if(!s.enabled)return out;
+  if(!s.cron){const step=Math.max(1,s.interval)*M;let t=s.last||T0;t+=Math.floor((from-t)/step)*step;while(t<from)t+=step;for(;t<to&&out.length<limit;t+=step)out.push(t);return out}
+  const c=cronParse(s.cron);if(!c)return out;
+  for(let t=Math.ceil(from/M)*M;t<to&&out.length<limit;t+=M){const d=new Date(t);if(!c[0].has(d.getMinutes())){continue}if(!c[1].has(d.getHours())||!c[3].has(d.getMonth()+1))continue;const a=c[2].has(d.getDate()),b=c[4].has(d.getDay());if(c.dom&&c.dow?a||b:a&&b)out.push(t)}return out}
+const nextOf=s=>runs(s,Date.now(),Date.now()+8*D,1)[0];
+const cronText=e=>{const m=e.trim().match(/^(\d+) (\S+) \* \* (\S+)$/);if(!m||!cronParse(e))return e;const[,a,h,w]=m,n=h.match(/^\*\/(\d+)$/);if(n&&w==='*')return `每 ${n[1]} 小时`;if(!/^[\d,]+$/.test(h)||!/^(\*|\d)$/.test(w))return e;return (w==='*'?'每天 ':'每周'+'日一二三四五六日'[w]+' ')+h.split(',').map(x=>p2(x)+':'+p2(a)).join('、')};
+const planOf=s=>s.cron?cronText(s.cron):s.interval%60?`每 ${s.interval} 分钟`:`每 ${s.interval/60} 小时`;
+
+/* ---------- 示例数据（虚构片名） ---------- */
+const mk=(id,name,ep,x)=>({id,name,ep,url:`https://feeds.example.org/rss/${id}`,parser:'mikan',cron:'',interval:30,tz:'Asia/Shanghai',dir:`/data/anime/${name}`,enabled:true,proxy:false,ai:true,season:1,offset:0,inc:'1080p',exc:'预告|Preview',last:T0-9*M,...x});
+const DB={subs:[
+ mk(1,'雾港信使',12,{last:T0-18*M}),
+ mk(2,'第七号气象站',9,{interval:60,last:T0-23*M}),
+ mk(3,'山间列车',24,{parser:'generic',cron:'0 */6 * * *',last:T0-3*H,season:2,offset:-12}),
+ mk(4,'星图修理铺',7,{cron:'15 9,21 * * *',last:T0-5*H,proxy:true}),
+ mk(5,'深夜食谱',31,{parser:'generic',interval:120,last:T0-64*M,dir:'/data/tv/深夜食谱'}),
+ mk(6,'纸鸢与海',5,{cron:'30 22 * * 6',last:T0-3*D}),
+ mk(7,'极地观测日志',18,{parser:'generic',cron:'0 8 * * *',last:T0-7*H,dir:'/data/doc/极地观测日志',ai:false}),
+ mk(8,'开放电影放映室',3,{parser:'generic',cron:'0 3 * * 1',enabled:false,last:T0-9*D,dir:'/data/movies/open',ai:false}),
+ mk(9,'城市声音档案',40,{parser:'generic',interval:240,last:T0-41*M,proxy:true,err:'代理连接超时：127.0.0.1:7890',dir:'/data/doc/城市声音档案'}),
+ mk(10,'旧书店的猫',11,{interval:45,last:T0-12*M})]};
+const stOver={112:'active',209:'active',324:'pending',323:'pending',407:'active',531:'pending',530:'failed',605:'active',718:'lost',940:'cancelled',939:'pending',1011:'active',1010:'pending'};
+const sub=id=>DB.subs.find(s=>s.id===+id)||{name:'手动搜索',dir:'/data/movies',season:1,offset:0};
+const GRP=['雾港字幕组','北窗压制','Studio-K','夜航船'];
+DB.items=DB.subs.flatMap(s=>{const o=[];for(let e=s.ep;e>Math.max(0,s.ep-12);e--){const id=s.id*100+e;o.push({id,sid:s.id,ep:e,title:`[${GRP[s.id%4]}] ${s.name} - ${p2(e)} [1080p][简繁内封][HEVC]`,size:(310+(id*137)%880)*MB,status:stOver[id]||'completed',at:e===s.ep-1&&s.id!==8?T0-(s.id*73%560+15)*M:T0-(s.ep-e)*D*(s.id===8?7:1)-(s.id===8?9*D:0)-(s.id*47%600)*M-20*M})}return o});
+const item=id=>DB.items.find(i=>i.id===+id);
+const pathOf=i=>{const s=sub(i.sid);return s.ai&&!i.renFail?`${s.dir}/${s.name} S${p2(s.season)}E${p2(Math.max(1,i.ep+s.offset))}.mkv`:`${s.dir}/${i.title}.mkv`};
+[1009,406].forEach(id=>item(id).renFail='AI 返回值中没有可识别的集数');
+Object.assign(item(530),{err:'aria2 错误 3：资源未找到',retry:T0+26*M});
+item(718).err='aria2 已无此任务记录，且无法核实文件完整';item(940).err='任务在 aria2 中被移除';
+const dlInit={112:[.62,8.4],209:[.18,3.1],407:[.93,5.2],605:[.37,1.6],1011:[0,0]};
+for(const k in dlInit){const i=item(k);i.got=i.size*dlInit[k][0];i.spd=dlInit[k][1]*MB}
+const by=k=>DB.items.filter(i=>i.status===k);
+const active=()=>by('active').sort((a,b)=>b.got/b.size-a.got/a.size),pending=()=>by('pending'),problems=()=>DB.items.filter(i=>['failed','lost','cancelled'].includes(i.status));
+const done=()=>by('completed').sort((a,b)=>b.at-a.at);
+const speed=()=>active().reduce((a,i)=>a+i.spd,0);
+const upcoming=n=>DB.subs.map(s=>({s,t:nextOf(s)})).filter(x=>x.t).sort((a,b)=>a.t-b.t).slice(0,n);
+const ST={pending:['新条目','new'],submitted:['已处理',''],active:['下载中','run'],completed:['已完成','ok'],failed:['失败','bad'],lost:['丢失','bad'],cancelled:['已取消','']};
+const tag=(k,w)=>`<span class="tag ${ST[k][1]}">${w||ST[k][0]}</span>`;
+const stTag=i=>i.status==='active'&&!i.spd?`<span class="tag">等待中</span>`:tag(i.status);
+const pct=i=>Math.min(100,i.got/i.size*100);
+const IDX=['Mikan','Nyaa','DMHY','LinuxTracker'];
+const mkRel=q=>['1080p][HEVC][简繁内封','1080p][AVC][简体内嵌','2160p][HDR][多语字幕','720p][AVC][简体内嵌','1080p][合集 01-12','2160p][Remux','1080p][WebRip][繁体内封','1080p][x265 10bit','480p][移动端','1080p][英文字幕','2160p][合集 01-12','1080p][无字幕'].map((x,n)=>({id:'r'+n,title:`[${GRP[n%4]}] ${q} - ${n%5===4||n===10?'全集':p2(12-n%4)} [${x}]`,idx:IDX[(n*3+1)%4],size:(n===4||n===10?9:1)*(280+(n*613)%2600)*MB,seed:(n*97+41)%312,leech:(n*31+7)%58,at:T0-(n*17%23+1)*7*H}));
+const mkSubt=q=>[['zh-cn',0],['zh-cn',1],['zh-tw',0],['en',0],['en',1],['ja',0],['zh-cn',2],['en',2],['zh-tw',1],['ja',1]].map(([l,n],i)=>({id:'t'+i,rel:`${q}.S01E${p2(12-n)}.1080p.WEB-DL`,lang:l,file:`${q}.S01E${p2(12-n)}.${l}.srt`,n:4210-i*377,rate:(9.4-i*.4).toFixed(1)}));
+const LANG={'zh-cn':'简体中文','zh-tw':'繁体中文',en:'英语',ja:'日语'};
+DB.hist=[['雾港信使','tv',12],['极光之下 2024','movie',38],['tt0000001','movie',4],['第七号气象站 S01','tv',21]].map(([q,type,n],i)=>({id:i,q,type,n,at:T0-(i*9+1)*H}));
+DB.ai=[{id:1,name:'DeepSeek 主账号',pre:'deepseek',url:'https://api.deepseek.com/v1',model:'deepseek-chat',opt:'',key:'example-key'},{id:2,name:'本地 Ollama',pre:'ollama',url:'http://localhost:11434/v1',model:'llama3.2',opt:'',key:''},{id:3,name:'Kimi 备用',pre:'kimi',url:'https://api.moonshot.cn/v1',model:'kimi-k2.6',opt:'{"thinking":{"type":"disabled"}}',key:'example-key'}];
+const PRE=[['openai','OpenAI','官方接口','https://api.openai.com/v1','gpt-4o-mini'],['deepseek','DeepSeek','兼容接口','https://api.deepseek.com/v1','deepseek-chat'],['kimi','Kimi','开放平台','https://api.moonshot.cn/v1','kimi-k2.6'],['ollama','Ollama','本地，无需 Key','http://localhost:11434/v1','llama3.2'],['custom','自定义','手动填写','','']];
+DB.rename=done().filter(i=>sub(i.sid).ai).slice(0,34).map((i,n)=>({id:i.id,at:i.at+M,from:i.title+'.mkv',to:i.renFail?'':pathOf(i).split('/').pop(),st:i.renFail?'failed':n%11===10?'skipped':'success',err:i.renFail||''}));
+DB.notify=[...problems().filter(i=>i.status==='failed').map(i=>({at:T0-40*M,ev:'下载失败',src:'RSS',ok:true,n:1,title:'[Feed Puller 下载失败]',body:i.title})),...done().slice(0,26).map((i,n)=>({at:i.at+2*M,ev:'下载完成',src:n%6===5?'Prowlarr':'RSS',ok:n!==4,n:1,title:'[Feed Puller 下载完成]',body:i.title,err:n===4?'飞书接口返回 429':''}))].sort((a,b)=>b.at-a.at);
+
+/* ---------- 状态 ---------- */
+const st={route:'',page:1,size:10,q:'雾港信使',type:'tv',sort:'seed',dir:'desc',idx:new Set(),rsel:new Set(),rsent:new Set(['r1']),busy:'',sq:'雾港信使',langs:new Set(['zh-cn','en']),lf:'',focus:1,open:false,find:'',login:'pwd',set:'look',pull:0};
+st.rels=mkRel(st.q);st.subts=mkSubt(st.sq);
+const store={get(k){try{return localStorage.getItem('fp-proto-'+k)}catch{return null}},set(k,v){try{localStorage.setItem('fp-proto-'+k,v)}catch{}}};
+const theme=()=>store.get(V.id)||V.theme||'system';
+const applyTheme=()=>{const t=theme();document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t};
+
+/* ---------- 通用片段 ---------- */
+const btn=(act,icon,label,id='',cls='',x='')=>`<button type="button" class="btn ${cls}" data-act="${act}" data-id="${id}" ${x}>${icon?ic(icon,16,st.busy===act+id?'spin':''):''}${label}</button>`;
+const ib=(act,icon,label,id='',cls='',x='')=>`<button type="button" class="ib ${cls}" data-act="${act}" data-id="${id}" aria-label="${esc(label)}" title="${esc(label)}" ${x}>${ic(icon,18,st.busy===act+id?'spin':'')}</button>`;
+const f=(label,ctrl,hint='')=>`<label class="f"><span>${label}</span>${ctrl}${hint?`<small>${hint}</small>`:''}</label>`;
+const inp=(n,v='',x='')=>`<input name="${n}" value="${esc(v)}" spellcheck="false" autocomplete="off" ${x}>`;
+const sw=(n,on,label,hint='',x='')=>`<label class="sw"><input type="checkbox" role="switch" name="${n}" ${on?'checked':''} ${x}><i></i><span>${label}${hint?`<small>${hint}</small>`:''}</span></label>`;
+const seg=(n,opts,v,label,set='')=>`<span class="seg" role="radiogroup" aria-label="${label}">${opts.map(([k,t,i])=>`<label><input type="radio" name="${n}" value="${k}" ${k===v?'checked':''} ${set?`data-set="${set}"`:''}><span>${i?ic(i,16):''}${t}</span></label>`).join('')}</span>`;
+const sel=(n,opts,v,x='')=>`<select name="${n}" ${x}>${opts.map(([k,t])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${t}</option>`).join('')}</select>`;
+const barOf=i=>`<div class="bar" role="progressbar" aria-label="下载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct(i).toFixed(0)}" data-p="${i.id}"><i style="width:${pct(i)}%"></i></div>`;
+const live=(i,k)=>`<span class="num" data-${k}="${i.id}">${liveTxt(i,k)}</span>`;
+const liveTxt=(i,k)=>k==='pct'?pct(i).toFixed(0)+'%':k==='spd'?(i.spd?bytes(i.spd)+'/s':'—'):k==='got'?`${bytes(i.got)} / ${bytes(i.size)}`:!i.spd?'等待中':(e=>e<60?`剩 ${Math.max(1,e|0)} 秒`:`剩 ${Math.ceil(e/60)} 分钟`)((i.size-i.got)/i.spd);
+const empty=(a,b)=>`<div class="empty"><b>${a}</b>${b}</div>`;
+const paged=a=>{const n=Math.max(1,Math.ceil(a.length/st.size));st.page=Math.min(st.page,n);return a.slice((st.page-1)*st.size,st.page*st.size)};
+const pager=n=>{const P=Math.max(1,Math.ceil(n/st.size));return n?`<nav class="pager" aria-label="列表分页"><span class="num">第 ${(st.page-1)*st.size+1}–${Math.min(n,st.page*st.size)} 条，共 ${n} 条</span><span class="row"><span>每页</span>${sel('size',[[10,10],[20,20],[50,50]],st.size,'data-set="size" id="pgsize" aria-label="每页条数"')}${ib('page','left','上一页',st.page-1,'',st.page<2?'disabled':'')}<span class="num">${st.page} / ${P}</span>${ib('page','right','下一页',st.page+1,'',st.page>=P?'disabled':'')}</span></nav>`:''};
+/* cols: [标题, 单元格类, 渲染] */
+const table=(cols,all,none)=>all.length?`<div class="tw"><table class="stack"><thead><tr>${cols.map(c=>`<th scope="col">${c[0]||'<span class="sr">操作</span>'}</th>`).join('')}</tr></thead><tbody>${paged(all).map(r=>`<tr>${cols.map(c=>`<td class="${c[1]}" ${c[0]&&c[1]!=='t'?`data-l="${c[0]}"`:''}>${c[2](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${pager(all.length)}`:none;
+const cut=s=>`<div class="cut" title="${esc(s)}">${esc(s)}</div>`;
+const T={
+ active:()=>table([['标题','t',i=>cut(i.title)],['进度','p',i=>`<div class="grow"><div class="row num" style="justify-content:space-between"><b>${live(i,'pct')}</b><small>${live(i,'got')}</small></div>${barOf(i)}</div>`],['速度','n',i=>live(i,'spd')],['剩余','n',i=>live(i,'eta')],['订阅','n',i=>esc(sub(i.sid).name)]],active(),empty('没有进行中的下载','在订阅里拉取新条目，或去搜索资源。')),
+ done:()=>table([['标题','t',i=>cut(i.title)],['文件路径','p mute',i=>cut(pathOf(i))],['完成时间','n num',i=>tm(i.at,when)],['','a',i=>btn('rename','spark','重命名',i.id)]],done(),empty('还没有完成的下载','任务完成后会自动出现在这里。')),
+ prob:()=>table([['标题','t',i=>cut(i.title)],['状态','n',i=>tag(i.status)],['原因','p',i=>cut(i.err)],['自动重试','n',i=>i.retry?tm(i.retry):'不再重试'],['','a',i=>`<span class="row wrap">${btn('retry','refresh','重新提交',i.id)}${btn('ignore','','忽略',i.id)}</span>`]],problems(),empty('没有下载异常','失败的任务会自动重试 3 次，用尽后才需要你处理。')),
+ notify:()=>table([['内容','t',n=>cut(n.body)],['事件','n',n=>n.ev],['来源','n',n=>n.src],['发送','n',n=>n.ok?tag('completed','已发送'):tag('failed','发送失败')],['错误','p',n=>n.err?cut(n.err):''],['时间','n num',n=>tm(n.at,when)]],DB.notify,empty('还没有通知','在设置里开启飞书通知。')),
+ rename:()=>table([['原始文件名','t',r=>cut(r.from)],['结果','p',r=>r.to?cut(r.to):`<span class="mute">${esc(r.err)}</span>`],['状态','n',r=>r.st==='success'?tag('completed','成功'):r.st==='failed'?tag('failed'):tag('submitted','已跳过')],['时间','n num',r=>tm(r.at,when)],['','a',r=>btn('rendetail','','查看 AI 返回',r.id)]],DB.rename,empty('还没有重命名记录','')),
+ ai:()=>table([['名称','t',a=>esc(a.name)],['模型','n',a=>`<code>${esc(a.model)}</code>`],['高级参数','n',a=>a.opt?'已配置':'默认'],['','a',a=>`<span class="row wrap">${btn('testai','plug','检查连通',a.id)}${ib('editai','edit','编辑 '+a.name,a.id)}${ib('delai','trash','删除 '+a.name,a.id,'bad')}</span>`]],DB.ai,empty('还没有 AI 配置','添加一个模型后才能自动重命名。'))
+};
+
+/* 搜索资源 / 字幕 */
+const searchForm=()=>`<form class="sform" data-form="search"><div class="sbar">${ic('search',20)}<input id="q" name="q" value="${esc(st.q)}" aria-label="关键词" placeholder="片名、年份或 IMDb 编号，例如 tt1375666"><button class="btn pri">搜索</button></div>
+<div class="sopt">${seg('type',[['tv','剧集'],['movie','电影']],st.type,'类型','type')}<div class="chips" role="group" aria-label="索引器，不选则搜索全部">${IDX.map(x=>`<button type="button" class="chip" data-act="idx" data-id="${x}" aria-pressed="${st.idx.has(x)}">${x}</button>`).join('')}</div>${btn('hist','history','搜索历史')}</div></form>`;
+const relList=()=>{const a=st.rels.filter(r=>!st.idx.size||st.idx.has(r.idx)),m=st.dir==='desc'?-1:1;return a.sort((x,y)=>m*(x[st.sort]-y[st.sort]))};
+const relTools=()=>{const n=relList().length;return `<div class="rtools"><label class="row"><input type="checkbox" id="rall" data-ck="rall" ${n&&st.rsel.size>=n?'checked':''}><b class="num">${st.rsel.size?`已选 ${st.rsel.size} 条`:`${n} 条结果`}</b></label>${btn('rbatch','down','批量下载','','pri',st.rsel.size?'':'disabled')}<span class="grow"></span>${sel('sort',[['seed','按做种数'],['leech','按下载数'],['size','按大小'],['at','按发布时间']],st.sort,'data-set="sort" id="rsort" aria-label="排序"')}${ib('dir',st.dir==='desc'?'desc':'asc',st.dir==='desc'?'当前降序，点按改为升序':'当前升序，点按改为降序')}</div>`};
+const relCard=r=>`<article class="rel ${st.rsel.has(r.id)?'on':''}"><input type="checkbox" data-ck="rel" data-id="${r.id}" id="ck${r.id}" ${st.rsel.has(r.id)?'checked':''} aria-label="选择 ${esc(r.title)}"><h3 title="${esc(r.title)}">${esc(r.title)}</h3><dl><div class="seed ${r.seed<20?'low':''}"><dt>做种</dt><dd class="num">${r.seed}</dd></div><div><dt>下载</dt><dd class="num">${r.leech}</dd></div><div><dt>大小</dt><dd class="num">${bytes(r.size)}</dd></div><div><dt>索引器</dt><dd>${r.idx}</dd></div><div><dt>发布</dt><dd>${tm(r.at)}</dd></div></dl>${btn('rel','down',st.rsent.has(r.id)?'重新下载':'下载',r.id,st.rsent.has(r.id)?'':'pri')}${st.rsent.has(r.id)?'<span class="sent">'+tag('completed','已提交')+'</span>':''}</article>`;
+const relResults=()=>st.busy==='search'?`<div class="rels">${'<div class="sk"></div>'.repeat(6)}</div>`:relList().length?relTools()+`<div class="rels">${relList().map(relCard).join('')}</div>`:empty('没有找到资源','换个关键词，或取消索引器筛选。');
+const subtForm=()=>`<form class="sform" data-form="subt"><div class="sbar">${ic('search',20)}<input id="sq" name="q" value="${esc(st.sq)}" aria-label="名称" placeholder="影片或剧集名称"><button class="btn pri" ${st.langs.size?'':'disabled'}>搜索字幕</button></div><div class="sopt"><div class="chips" role="group" aria-label="语言">${Object.keys(LANG).map(l=>`<button type="button" class="chip" data-act="lang" data-id="${l}" aria-pressed="${st.langs.has(l)}">${LANG[l]}</button>`).join('')}</div></div></form>`;
+const subtResults=()=>{const a=st.subts.filter(s=>st.langs.has(s.lang));return st.busy==='search'?'<div class="rels"><div class="sk"></div><div class="sk"></div></div>':table([['发行名','t',s=>cut(s.rel)],['语言','n',s=>LANG[s.lang]],['文件名','p mute',s=>cut(s.file)],['下载次数','n num',s=>s.n],['评分','n num',s=>s.rate],['','a',s=>btn('subt','down','下载',s.id)]],a,empty('没有找到字幕','多选几种语言再试。'))};
+
+/* 设置：八张表单重新归为六组 */
+const aform=(id,body,x='')=>`<form class="fs" data-form="save" data-id="${id}">${body}<div class="row wrap">${x}<button class="btn pri">保存</button></div></form>`;
+const secs=()=>[
+ {id:'look',t:'外观',i:'sun',d:'主题偏好只保存在这台设备的浏览器里。',ok:1,s:{dark:'深色',light:'浅色',system:'跟随系统'}[theme()],b:`<div class="fs">${seg('theme',[['dark','深色','moon'],['light','浅色','sun'],['system','跟随系统','monitor']],theme(),'主题','theme')}</div>`},
+ {id:'aria2',t:'aria2',i:'down',d:'下载任务提交到这里，不经过代理。',ok:1,s:'127.0.0.1:6800',b:aform('aria2',f('RPC 地址',inp('a','http://127.0.0.1:6800/jsonrpc'),'对应 ARIA2_RPC_URL')+f('RPC 密钥',inp('b','example','type="password"'),'对应 ARIA2_RPC_SECRET')+f('钩子密钥',inp('c','','type="password" placeholder="未设置时钩子一律返回 401"'),'对应 ARIA2_HOOK_SECRET'))},
+ {id:'proxy',t:'全局代理',i:'globe',d:'只用于拉取 RSS 内容，不参与 aria2 RPC 或实际下载。',ok:1,s:'127.0.0.1:7890',b:aform('proxy',f('HTTP/HTTPS 代理地址',inp('a','http://127.0.0.1:7890','placeholder="http://user:pass@127.0.0.1:7890"')))},
+ {id:'search',t:'搜索与字幕',i:'search',d:'Prowlarr 提供资源搜索，OpenSubtitles 提供字幕。',ok:1,s:'Prowlarr、OpenSubtitles',b:aform('prowlarr',`<h3>Prowlarr</h3><div class="two">${f('地址',inp('a','http://127.0.0.1:9696'))}${f('API Key',inp('b','example','type="password"'))}${f('电影保存目录',inp('c','/data/movies'))}${f('剧集保存目录',inp('d','','placeholder="留空则与电影目录相同"'))}</div>${f('TMDB API Key',inp('e','','placeholder="可选，建议填写"'),'用于电影和剧集重命名')}${sw('mr',1,'电影下载完成后重命名','格式为「标题 (年份).ext」')}`,btn('test','plug','测试连接','Prowlarr'))+aform('opensub',`<h3>OpenSubtitles</h3><div class="two">${f('用户名',inp('a','demo'))}${f('密码',inp('b','example','type="password"'))}${f('API Key',inp('c','example','type="password"'))}${f('字幕下载目录',inp('d','/data/subtitles'))}</div>`)},
+ {id:'login',t:'飞书登录',i:'user',d:'绑定后可以扫码登录，再关闭账号密码登录。',ok:0,s:'还差一步',b:`<div class="fs"><ol class="steps"><li>${ic('check')}<span>使用账号密码登录<small> 已完成</small></span></li><li>${ic('check')}<span>绑定飞书账号<small> 已绑定：示例用户</small></span></li><li>${ic('circle')}<span>关闭账号密码登录<br><small>确认能扫码登录后，设置下面的环境变量并重启服务。</small><br><code>PASSWORD_LOGIN_ENABLED=false</code></span></li></ol><div class="row wrap">${btn('copyenv','copy','复制环境变量')}${btn('bind','qr','重新绑定')}</div></div>`+aform('app',`<h3>飞书应用</h3><div class="two">${f('App ID',inp('a','cli_example'),'对应 FEISHU_APP_ID')}${f('App Secret',inp('b','example','type="password"'),'对应 FEISHU_APP_SECRET')}</div>`)},
+ {id:'notify',t:'飞书通知',i:'bell',d:'下载完成或失败时发送。',ok:1,s:'Webhook',b:aform('notify',`${f('通知方式',sel('w',[['','关闭'],['webhook','Webhook（自定义机器人）'],['api','服务端 API（飞书开放平台）']],'webhook'))}${f('Webhook 地址',inp('a','https://open.feishu.cn/open-apis/bot/v2/hook/example'),'在飞书群里添加自定义机器人即可获得')}<div class="two">${f('完成标题',inp('b','[Feed Puller 下载完成]'))}${f('失败标题',inp('c','[Feed Puller 下载失败]'))}</div><div class="two">${sw('x1',1,'包含订阅名')}${sw('x2',1,'包含条目标题')}${sw('x3',0,'包含文件路径')}${sw('x4',1,'下载失败时也通知')}${sw('x5',1,'使用 interactive 卡片')}</div><details><summary><b>Prowlarr 独立模板</b></summary><div class="fs" style="padding-top:14px">${f('完成正文',`<textarea rows="3">**类型**: {{media_type}}\n**标题**: {{title}}\n**路径**: {{path}}</textarea>`)}${f('失败正文',`<textarea rows="3">**类型**: {{media_type}}\n**标题**: {{title}}\n**错误**: {{error}}</textarea>`)}</div></details>${f('批量合并窗口（秒）',inp('d',30,'type="number" min="0" max="300"'),'0 表示立即发送')}`,btn('test','send','测试发送','飞书通知'))}];
+
+/* 登录表单 */
+const loginForm=()=>`${seg('login',[['pwd','账号密码'],['feishu','飞书扫码']],st.login,'登录方式','login')}${st.login==='pwd'?`<form class="fs" data-form="login">${f('邮箱',inp('email','admin@example.com','type="email" required'))}${f('密码',inp('pw','','type="password" placeholder="原型无需填写"'))}<button class="btn pri">登录</button></form>`:`<div class="fs"><div class="qr">${ic('qr',40)}二维码由飞书 SDK 渲染</div><p class="mute" style="text-align:center">用飞书 App 扫码登录</p><button class="btn" data-act="go" data-id="${V.home}">进入原型</button></div>`}`;
+
+/* ---------- 弹窗 ---------- */
+const dlg=$('#dlg');
+const open=(title,sub_,body,foot='',cls='',form='',id='')=>{dlg.className=cls;const t=form?'form':'div';dlg.innerHTML=`<${t} class="dlg" ${form?`data-form="${form}" data-id="${id}"`:''}><header class="dh"><div><h2 id="dt">${title}</h2>${sub_?`<p class="mute">${sub_}</p>`:''}</div>${ib('close','x','关闭')}</header>${body}${foot?`<footer class="df">${foot}</footer>`:''}</${t}>`;if(!dlg.open)dlg.showModal()};
+const cancel=btn('close','','取消');
+const subDlg=(s,isNew,from)=>{open(isNew?'新增订阅':'编辑订阅',isNew?(from?`已填入「${esc(from)}」的配置，保存后创建新订阅。`:'保存后不会立即拉取，可以在列表里手动拉取。'):esc(s.url),`<div class="db">
+<div class="fs"><h3>基本信息</h3>${f('订阅名称',inp('name',s.name,'required autofocus'))}${f('订阅地址',inp('url',s.url,'required'))}${f('RSS 解析器',sel('parser',[['generic','通用 (RSS/Atom)'],['mikan','蜜柑计划 (Mikan)']],s.parser),'蜜柑解析器会把 .torrent 链接转为 magnet 再提交。')}${f('下载目录',inp('dir',s.dir,'required'))}</div>
+<div class="fs"><h3>拉取计划</h3>${seg('kind',[['interval','固定间隔'],['cron','Crontab']],s.cron?'cron':'interval','拉取方式')}<div class="intbox">${f('间隔（分钟）',inp('interval',s.interval,'type="number" min="1"'))}</div><div class="cronbox two">${f('表达式',inp('cron',s.cron||'0 */6 * * *'),'分 时 日 月 周')}${f('时区',sel('tz',[['Asia/Shanghai','上海 (UTC+8)'],['Asia/Tokyo','东京 (UTC+9)'],['UTC','UTC'],['America/New_York','纽约'],['America/Los_Angeles','洛杉矶']],s.tz))}</div><p class="nextrun" id="nextrun" aria-live="polite"></p>${sw('enabled',s.enabled,'启用此订阅')}${sw('proxy',s.proxy,'使用代理拉取')}</div>
+<div class="fs"><h3>AI 重命名</h3>${sw('ai',s.ai,'下载完成后重命名为 S01E01 格式','便于媒体库刮削')}<div class="aibox two">${f('季度',inp('season',s.season,'type="number" min="1"'))}${f('集数偏移',inp('offset',s.offset,'type="number"'),'偏移 2 时，识别到 02 会命名为 E04')}</div></div>
+<div class="fs"><h3>条目过滤</h3><p class="mute">每行一条正则，匹配标题、链接与下载地址。排除优先。</p><div class="two">${f('包含',`<textarea name="inc" rows="3">${esc(s.inc)}</textarea>`)}${f('排除',`<textarea name="exc" rows="3">${esc(s.exc)}</textarea>`)}</div></div></div>`,cancel+`<button class="btn pri">${isNew?'创建订阅':'保存更改'}</button>`,'form','sub',isNew?'':s.id);calcNext()};
+const draft=()=>{const d=Object.fromEntries(new FormData($('form',dlg))),k=d.kind==='cron';return{name:d.name,url:d.url,parser:d.parser,dir:d.dir,cron:k?d.cron.trim():'',interval:+d.interval||30,tz:d.tz,enabled:!!d.enabled,proxy:!!d.proxy,ai:!!d.ai,season:+d.season||1,offset:+d.offset||0,inc:d.inc,exc:d.exc}};
+const calcNext=()=>{const o=$('#nextrun');if(!o)return;const d=draft(),bad=d.cron&&!cronParse(d.cron)||($('[name=kind]:checked',dlg).value==='cron'&&!d.cron);d.last=Date.now();const n=bad?0:runs(d,Date.now()+1,Date.now()+32*D,3);o.innerHTML=!d.enabled?'已停用，不会自动拉取。':bad?'<b style="color:var(--bad)">表达式无效，需要五个字段。</b>':n.length?`接下来：<b class="num">${n.map(when).join('、')}</b>`:'32 天内没有计划的拉取。'};
+let pv={sid:0,f:'all',sel:new Set()};
+const pvRows=()=>DB.items.filter(i=>i.sid===pv.sid&&(pv.f==='all'||i.status===pv.f));
+const pullDlg=()=>{const a=pvRows(),s=sub(pv.sid),n=pv.sel.size;open(`拉取结果：${esc(s.name)}`,`${DB.items.filter(i=>i.sid===pv.sid).length} 条，其中 ${DB.items.filter(i=>i.sid===pv.sid&&i.status==='pending').length} 条是新的`,`<div class="tools"><label class="row"><input type="checkbox" data-ck="pall" id="pall" ${a.length&&a.every(i=>pv.sel.has(i.id))?'checked':''}>全选</label>${sel('pf',[['all','全部状态'],...Object.entries(ST).map(([k,v])=>[k,v[0]])],pv.f,'data-ck="pf" id="pf" aria-label="状态筛选"')}<span class="grow"></span>${btn('mark','','标为已处理','submitted','',n?'':'disabled')}${btn('mark','','标为未处理','pending','',n?'':'disabled')}</div><div class="db flush">${a.map(i=>`<label class="pick"><input type="checkbox" data-ck="pi" data-id="${i.id}" id="pi${i.id}" ${pv.sel.has(i.id)?'checked':''}><span class="grow"><span class="cut" style="display:block" title="${esc(i.title)}">${esc(i.title)}</span><small class="num">${bytes(i.size)}，${when(i.at)}</small></span>${stTag(i)}</label>`).join('')||empty('没有符合筛选的条目','换一个状态看看。')}</div>`,btn('close','','关闭')+btn('pbatch','down',`下载 ${n} 条`,'','pri',n?'':'disabled'),'l')};
+const confirmDlg=(t,b,act,id,label)=>open(t,'',`<div class="db"><p>${b}</p></div>`,cancel+btn(act,'trash',label,id,'solidbad'),'s');
+const aiDlg=a=>{const n=!a;a=a||{pre:'openai',name:'',url:PRE[0][3],model:PRE[0][4],opt:'',key:''};open(n?'新增 AI 配置':'编辑 AI 配置','兼容 OpenAI 接口的服务都可以接入。',`<div class="db"><div class="fs"><div class="presets" role="group" aria-label="服务商预设">${PRE.map(p=>`<button type="button" data-act="pre" data-id="${p[0]}" aria-pressed="${p[0]===a.pre}">${p[1]}<small>${p[2]}</small></button>`).join('')}</div><input type="hidden" name="pre" value="${a.pre}">${f('名称',inp('name',a.name,'required placeholder="例如：DeepSeek 主账号"'))}${f('API 地址',inp('url',a.url,'required'))}${f('模型',inp('model',a.model,'required'))}${f('API Key',inp('key',a.key,'type="password"'),'本地 Ollama 可以留空')}${f('高级请求参数（JSON，可选）',`<textarea name="opt" rows="3" placeholder='{"thinking":{"type":"disabled"}}'>${esc(a.opt)}</textarea>`)}</div></div>`,cancel+`<button class="btn pri">${n?'创建配置':'保存更改'}</button>`,'form','ai',a.id||'')};
+
+/* ---------- 提示 ---------- */
+const toastBox=$('#toast');
+const toast=(t,a,to)=>{const d=document.createElement('div');d.innerHTML=`<span>${esc(t)}</span>${a?`<button data-act="go" data-id="${to}">${a}</button>`:''}`;toastBox.append(d);try{toastBox.hidePopover?.();toastBox.showPopover?.()}catch{}setTimeout(()=>d.remove(),4200)};
+const sent=n=>toast(`已提交 ${n} 条下载`,'查看进度',V.dl);
+const start=i=>{i.status='active';i.got=0;i.spd=(1+Math.random()*7)*MB;delete i.err;delete i.retry};
+const relToItem=r=>DB.items.unshift({id:9000+DB.items.length,sid:0,ep:1,title:r.title,size:r.size,status:'active',got:0,spd:(2+Math.random()*6)*MB,at:Date.now()});
+
+/* ---------- 动作 ---------- */
+const wait=(k,ms,fn)=>{st.busy=k;render();setTimeout(()=>{st.busy='';fn();render()},ms)};
+const A={
+ go:id=>{if(dlg.open)dlg.close();location.hash='#/'+id},
+ close:()=>dlg.close(),
+ page:id=>{st.page=+id;render();scrollTo(0,0)},
+ focus:id=>{st.focus=+id;st.open=true;render()},unfocus:()=>{st.open=false;render()},
+ pull:id=>{if(!sub(id).err)wait('pull'+id,800,()=>{sub(id).last=Date.now();pv={sid:+id,f:'all',sel:new Set(DB.items.filter(i=>i.sid===+id&&i.status==='pending').map(i=>i.id))};pullDlg()});else wait('pull'+id,800,()=>toast('拉取失败：'+sub(id).err))},
+ pullall:()=>wait('pullall',1100,()=>{DB.subs.forEach(s=>{if(s.enabled&&!s.err)s.last=Date.now()});toast(`已拉取 ${DB.subs.filter(s=>s.enabled&&!s.err).length} 个订阅，1 个失败`)}),
+ add:()=>subDlg({name:'',url:'',parser:'generic',dir:'',cron:'',interval:30,tz:'Asia/Shanghai',enabled:true,season:1,offset:0,inc:'',exc:''},1),
+ edit:id=>subDlg(sub(id)),
+ copy:id=>{const s=sub(id);subDlg({...s,name:s.name+' (副本)'},1,s.name)},
+ del:id=>confirmDlg('删除订阅',`确定删除「<b>${esc(sub(id).name)}</b>」吗？之后不会再按这份配置拉取，已下载的文件不受影响。`,'delok',id,'删除订阅'),
+ delok:id=>{DB.subs=DB.subs.filter(s=>s.id!==+id);DB.items=DB.items.filter(i=>i.sid!==+id);if(st.focus===+id)st.focus=DB.subs[0]?.id;dlg.close();toast('订阅已删除');if(st.route.split('/')[1]===id)A.go(V.home);else render()},
+ toggle:id=>{const s=sub(id);s.enabled=!s.enabled;toast(s.enabled?`已启用「${s.name}」`:`已停用「${s.name}」`);render()},
+ dl:id=>{start(item(id));sent(1);render()},
+ dlall:()=>{const a=pending();a.forEach(start);sent(a.length);render()},
+ retry:id=>{start(item(id));toast('已重新提交下载','查看进度',V.dl);render()},
+ retryall:()=>{const a=problems();a.forEach(start);sent(a.length);render()},
+ ignore:id=>{item(id).status='submitted';toast('已忽略，不再显示也不再重试');render()},
+ rename:id=>{const i=item(id);if(i.renFail)open('选择要重命名的文件',`没有自动匹配到「${esc(i.title)}」的文件。`,`<div class="db flush" role="radiogroup" aria-label="文件">${[i.title,`${sub(i.sid).name}.${p2(i.ep)}.v2`,`${sub(i.sid).name}.NCOP`].map((n,k)=>`<label class="pick"><input type="radio" name="file" ${k?'':'checked'}><span class="grow"><span class="cut" style="display:block">${esc(n)}.mkv</span><small class="num">${bytes(i.size/(k*3+1))}，${when(i.at)}</small></span></label>`).join('')}</div>`,cancel+btn('renok','spark','重命名',id,'pri'));else wait('rename'+id,700,()=>toast('文件名已经符合格式，无需重命名'))},
+ renok:id=>{const i=item(id);delete i.renFail;const r=DB.rename.find(r=>r.id===+id);if(r)Object.assign(r,{st:'success',to:pathOf(i).split('/').pop(),err:''});dlg.close();toast('重命名成功');render()},
+ rendetail:id=>{const r=DB.rename.find(r=>r.id===+id),i=item(id);open('AI 重命名详情',when(r.at),`<div class="db"><div class="fs"><h3>提示词</h3><code>从文件名中提取集数，只返回数字：${esc(r.from)}</code><h3>返回值</h3><code>${r.st==='failed'?'无法确定':i?.ep}</code><h3>结果</h3><p>${esc(r.to||r.err)}</p></div></div>`,btn('close','','关闭'))},
+ idx:id=>{st.idx.has(id)?st.idx.delete(id):st.idx.add(id);st.rsel.clear();render()},
+ lang:id=>{st.langs.has(id)?st.langs.delete(id):st.langs.add(id);st.page=1;render()},
+ dir:()=>{st.dir=st.dir==='desc'?'asc':'desc';render()},
+ rel:id=>{relToItem(st.rels.find(r=>r.id===id));st.rsent.add(id);sent(1);render()},
+ rbatch:()=>{const a=[...st.rsel];a.forEach(id=>{relToItem(st.rels.find(r=>r.id===id));st.rsent.add(id)});st.rsel.clear();sent(a.length);render()},
+ hist:()=>open('搜索历史','',`<div class="db flush">${DB.hist.map(h=>`<div class="pick"><button class="grow" data-act="histgo" data-id="${h.id}"><b>${esc(h.q)}</b><br><small>${h.type==='tv'?'剧集':'电影'}，${h.n} 条结果，${rel(h.at)}</small></button>${ib('histdel','x','删除这条历史',h.id)}</div>`).join('')||empty('没有搜索历史','')}</div>`,DB.hist.length?btn('histclr','trash','清空'):'','s'),
+ histgo:id=>{const h=DB.hist.find(h=>h.id===+id);st.q=h.q;st.type=h.type;st.rels=mkRel(h.q);st.rsel.clear();st.rsent.clear();dlg.close();render()},
+ histdel:id=>{DB.hist=DB.hist.filter(h=>h.id!==+id);A.hist()},histclr:()=>{DB.hist=[];A.hist()},
+ subt:id=>{const s=st.subts.find(s=>s.id===id);wait('subt'+id,700,()=>toast('已保存到 /data/subtitles/'+s.file))},
+ test:id=>wait('test'+id,800,()=>toast(id+' 测试通过（示例）')),
+ bind:()=>open('绑定飞书','用飞书 App 扫码，绑定到当前管理员。',`<div class="db"><div class="qr">${ic('qr',40)}二维码由飞书 SDK 渲染</div></div>`,'','s'),
+ copyenv:()=>{navigator.clipboard?.writeText('PASSWORD_LOGIN_ENABLED=false').then(()=>toast('已复制环境变量'),()=>toast('复制失败，请手动选择文本'))},
+ set:id=>{st.set=id;render()},
+ addai:()=>aiDlg(),editai:id=>aiDlg(DB.ai.find(a=>a.id===+id)),
+ testai:id=>wait('testai'+id,800,()=>toast(DB.ai.find(a=>a.id===+id).name+' 连接正常（示例）')),
+ delai:id=>confirmDlg('删除 AI 配置',`确定删除「<b>${esc(DB.ai.find(a=>a.id===+id).name)}</b>」吗？`,'delaiok',id,'删除配置'),
+ delaiok:id=>{DB.ai=DB.ai.filter(a=>a.id!==+id);dlg.close();toast('AI 配置已删除');render()},
+ pre:id=>{const p=PRE.find(p=>p[0]===id),q=$('form',dlg);q.pre.value=id;q.url.value=p[3];q.model.value=p[4];$$('.presets button',dlg).forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id))},
+ mark:id=>{const n=pv.sel.size;pv.sel.forEach(k=>{item(k).status=id});pv.sel.clear();toast(`已将 ${n} 条标为${id==='pending'?'未处理':'已处理'}`);pullDlg();render()},
+ pbatch:()=>{const n=pv.sel.size;pv.sel.forEach(k=>start(item(k)));dlg.close();sent(n);render()}
+};
+/* 复选与表单 */
+const CK={
+ rel:e=>{e.checked?st.rsel.add(e.dataset.id):st.rsel.delete(e.dataset.id);render()},
+ rall:e=>{st.rsel=new Set(e.checked?relList().map(r=>r.id):[]);render()},
+ pi:e=>{const k=+e.dataset.id;e.checked?pv.sel.add(k):pv.sel.delete(k);keep(pullDlg)},
+ pall:e=>{pvRows().forEach(i=>e.checked?pv.sel.add(i.id):pv.sel.delete(i.id));keep(pullDlg)},
+ pf:e=>{pv.f=e.value;pv.sel.clear();keep(pullDlg)}
+};
+const F={
+ search:d=>{st.q=d.q.trim()||st.q;st.rsel.clear();st.rsent.clear();wait('search',650,()=>{st.rels=mkRel(st.q);DB.hist=[{id:Date.now(),q:st.q,type:st.type,n:12,at:Date.now()},...DB.hist.filter(h=>h.q!==st.q)]})},
+ subt:d=>{st.sq=d.q.trim()||st.sq;st.page=1;wait('search',650,()=>st.subts=mkSubt(st.sq))},
+ save:()=>toast('已保存'),
+ login:()=>A.go(V.home),
+ sub:(d,id)=>{const x=draft();if($('[name=kind]:checked',dlg).value==='cron'&&!cronParse(x.cron)){toast('Crontab 表达式无效');return}if(id){Object.assign(sub(id),x);toast('订阅已更新')}else{const n=Math.max(0,...DB.subs.map(s=>s.id))+1;DB.subs.unshift({id:n,ep:0,...x});st.focus=n;toast('订阅已创建，可以手动拉取')}dlg.close();render()},
+ ai:(d,id)=>{if(d.opt.trim()){try{const o=JSON.parse(d.opt);if(!o||typeof o!=='object'||Array.isArray(o))throw 0}catch{toast('高级请求参数必须是 JSON 对象');return}}if(id)Object.assign(DB.ai.find(a=>a.id===+id),d);else DB.ai.push({id:Date.now(),...d});dlg.close();toast(id?'AI 配置已更新':'AI 配置已创建');render()}
+};
+/* 重绘时保留焦点、光标与内部滚动 */
+const keep=fn=>{const a=document.activeElement,id=a?.id,k=a?.dataset?.act,v=a?.dataset?.id,set=a?.dataset?.set,val=a?.value,s=a?.selectionStart;const sc=$$('[data-sc],.db').map(e=>e.scrollTop);fn();$$('[data-sc],.db').forEach((e,i)=>e.scrollTop=sc[i]||0);if(a&&!a.isConnected){const n=id?document.getElementById(id):k?$$(`[data-act="${k}"]`).find(e=>e.dataset.id===v):set?$$(`[data-set="${set}"]`).find(e=>e.value===val):null;if(n){n.focus({preventScroll:true});if(s!=null&&n.setSelectionRange)try{n.setSelectionRange(s,s)}catch{}}}};
+function render(){keep(()=>{const r=st.route,k=r.split('/')[0];document.body.className='p-'+k;$('#app').innerHTML=k==='login'?V.login():V.shell(V.pages[k](...r.split('/').slice(1)))})}
+function route(){let r=decodeURIComponent(location.hash.replace(/^#\/?/,''));const k=r.split('/')[0];if(k!=='login'&&!V.pages[k])r=V.home;if(r!==st.route){st.route=r;st.page=1;st.open=false;render();scrollTo(0,0)}}
+const navA=(r,label,extra='',x='')=>{const on=st.route===r||st.route.startsWith(r.split('/')[0]+'/')&&!x.includes('data-exact')||st.route.split('/')[0]===r.split('/')[0]&&!x.includes('data-exact');return `<a href="#/${r}" ${on?'aria-current="page"':''} ${x}>${label}${extra}</a>`};
+const tabs=(list)=>`<nav class="tabs" aria-label="分类">${list.map(([r,t,n])=>navA(r,t,n!=null?`<b class="num">${n}</b>`:'','data-exact')).join('')}</nav>`;
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b){if(b.disabled)return;if(b.tagName==='A')e.preventDefault();A[b.dataset.act]?.(b.dataset.id,b);return}if(e.target===dlg&&!$('form',dlg))dlg.close()});
+document.addEventListener('submit',e=>{const q=e.target;if(!q.dataset.form)return;e.preventDefault();F[q.dataset.form](Object.fromEntries(new FormData(q)),q.dataset.id)});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.ck)CK[t.dataset.ck](t);else if(t.dataset.set==='theme'){store.set(V.id,t.value);applyTheme();render()}else if(t.dataset.set){const k=t.dataset.set;st[k]=k==='size'?+t.value:t.value;if(k==='size')st.page=1;render()}});
+const onInput=e=>{const t=e.target;if(e.isComposing)return;if(dlg.contains(t))calcNext();if(t.dataset.find!=null){st.find=t.value;render()}};
+document.addEventListener('input',onInput);document.addEventListener('compositionend',e=>onInput({target:e.target}));
+/* 拖动排序；看板版本可用 V.drop 接管 */
+let drag=null;
+document.addEventListener('dragstart',e=>{const d=e.target.closest?.('[data-drag]');if(d){drag=d.dataset.drag;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',drag)}});
+document.addEventListener('dragover',e=>{const d=drag&&e.target.closest('[data-drop]');$$('.dragover').forEach(x=>x!==d&&x.classList.remove('dragover'));if(d){e.preventDefault();d.classList.add('dragover')}});
+document.addEventListener('dragend',()=>{drag=null;$$('.dragover').forEach(x=>x.classList.remove('dragover'))});
+document.addEventListener('drop',e=>{const d=drag&&e.target.closest('[data-drop]');if(!d)return;e.preventDefault();const to=d.dataset.drop;if(V.drop)V.drop(drag,to);if(!V.drop||V.drop.sort){const a=DB.subs.findIndex(s=>s.id===+drag),b=DB.subs.findIndex(s=>s.id===+to);if(a>=0&&b>=0&&a!==b){DB.subs.splice(b,0,...DB.subs.splice(a,1));toast('订阅顺序已保存');render()}}drag=null});
+/* 每秒推进下载进度，只改数字与进度条，不重绘页面 */
+const tick=()=>{let fin=0;for(const i of active()){if(!i.spd)continue;i.spd=Math.max(.4*MB,i.spd*(.9+Math.random()*.2));i.got+=i.spd;if(i.got>=i.size){i.got=i.size;i.status='completed';i.at=Date.now();i.spd=0;const w=active().find(x=>!x.spd);if(w)w.spd=3*MB;toast('下载完成：'+(sub(i.sid).name)+(i.sid?` 第 ${i.ep} 集`:''));fin=1;continue}for(const k of['pct','spd','got','eta'])$$(`[data-${k}="${i.id}"]`).forEach(e=>e.textContent=liveTxt(i,k));$$(`[data-p="${i.id}"]`).forEach(e=>{e.setAttribute('aria-valuenow',pct(i)|0);e.firstChild.style.width=pct(i)+'%'})}
+ $$('[data-total]').forEach(e=>e.textContent=bytes(speed())+'/s');V.tick?.();if(fin&&!drag)render()};
+const boot=()=>{applyTheme();matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);addEventListener('hashchange',route);route();setInterval(tick,1000)};
+
+/* ================= 版本界面：流水线 ================= */
+const nm=i=>`<h3><span class="cut">${esc(i.sid?sub(i.sid).name:i.title)}</span><span class="num mute">${i.sid?p2(i.ep):''}</span></h3>`;
+const need=()=>[...problems(),...done().filter(i=>i.renFail)];
+const col=(c,k,t,n,body,x='')=>`<section class="col ${c}" ${k?`data-drop="${k}"`:''} aria-label="${t}"><header><h2>${t}</h2>${x}<b>${n}</b></header>${body}</section>`;
+const V={id:'v4',theme:'light',home:'flow',dl:'flow',
+ drop:(id,to)=>{const i=item(id);if(to!=='active'||!i||i.status==='active'||i.status==='completed')return;start(i);toast('已提交下载：'+sub(i.sid).name);render()},
+ login:()=>`<main class="login">${[1,2,3,4].map(n=>`<i style="background:var(--c${n})"></i>`).join('')}<section><h1>feed-puller</h1><p class="mute">登录后管理订阅、代理和 aria2 下载任务。</p>${loginForm()}</section></main>`,
+ shell:b=>{const n=need().length;return `<div class="app"><aside class="rail"><div class="brand">${ic('rss',28)}</div><nav aria-label="主导航">${navA('flow',ic('board',22)+'流水线',n?`<b class="num" title="${n} 个需要处理">${n}</b>`:'')}${navA('subs',ic('rss',22)+'订阅')}${navA('find/res',ic('search',22)+'搜索')}${navA('log/done',ic('list',22)+'记录')}${navA('settings',ic('settings',22)+'设置')}</nav><a class="out" href="#/login">${ic('logout',22)}退出</a></aside><main>${b}</main></div>`},
+ pages:{
+  flow:()=>{const p=pending(),a=active(),q=need(),d=done().filter(i=>!i.renFail),n=upcoming(1)[0];return `<div class="home"><header class="hd"><div style="margin-right:auto"><h1>流水线</h1><p>${n?`${rel(n.t)}拉取「${esc(n.s.name)}」`:'没有计划中的拉取'}。原型，示例数据。</p></div>${btn('pullall','refresh','全部拉取')}${btn('add','plus','新增订阅','','pri')}</header><div class="board" data-sc>
+  ${col('c1','','新条目',p.length,p.map(i=>`<article class="k" draggable="true" data-drag="${i.id}">${nm(i)}<small>${bytes(i.size)}，${rel(i.at)}发布</small><div class="row">${btn('dl','down','下载',i.id,'pri')}${btn('ignore','','忽略',i.id)}</div></article>`).join('')||'<div class="none">没有新条目</div>',p.length>1?btn('dlall','down','全部'):'')}
+  ${col('c2','active','下载中',a.length,`<p>总速度 <span class="num" data-total>${bytes(speed())}/s</span></p>`+a.map(i=>`<article class="k">${nm(i)}${barOf(i)}<div class="st"><b>${live(i,'pct')}</b>${live(i,'spd')}<span class="mute">${live(i,'eta')}</span></div></article>`).join('')+'<div class="none">把卡片拖到这里开始下载</div>')}
+  ${col('c3','','需要处理',q.length,q.map(i=>i.renFail?`<article class="k">${nm(i)}<span class="why">重命名失败：${esc(i.renFail)}</span><div class="row">${btn('rename','folder','选择文件',i.id,'pri')}</div></article>`:`<article class="k" draggable="true" data-drag="${i.id}">${nm(i)}<span class="why">${ST[i.status][0]}：${esc(i.err)}</span><small>${i.retry?`${when(i.retry)} 自动重试`:'不再自动重试'}</small><div class="row">${btn('retry','refresh','重新提交',i.id,'pri')}${btn('ignore','','忽略',i.id)}</div></article>`).join('')||'<div class="none">没有异常，一切正常</div>')}
+  ${col('c4','','已完成',d.length,d.slice(0,7).map(i=>`<article class="k" style="gap:2px">${nm(i)}<small class="cut" title="${esc(pathOf(i))}">${esc(pathOf(i).split('/').pop())}</small><small>${rel(i.at)}，${bytes(i.size)}</small></article>`).join('')+`<a class="more" href="#/log/done">查看全部 ${d.length} 条</a>`)}</div></div>`},
+  subs:()=>`<header class="hd"><h1>订阅</h1>${btn('pullall','refresh','全部拉取')}${btn('add','plus','新增订阅','','pri')}</header><div class="ct"><div class="key"><span><i style="background:var(--c4)"></i>已完成</span><span><i style="background:var(--c2)"></i>下载中</span><span><i style="background:var(--c1)"></i>新条目</span><span><i style="background:var(--c3)"></i>异常</span><span><i style="background:var(--off)"></i>已忽略或取消</span></div><div class="sgrid">${DB.subs.map(s=>{const a=DB.items.filter(i=>i.sid===s.id).slice(0,12).reverse();return `<article class="sc ${s.enabled?'':'offr'} ${s.err?'er':''}"><header><div><h2 class="cut">${esc(s.name)}</h2><small class="cut" style="display:block">${s.err?`<span style="color:var(--bad)">${esc(s.err)}</span>`:s.enabled?`${rel(nextOf(s))}拉取，计划 ${esc(planOf(s))}`:'已停用'}</small></div><label class="sw"><input type="checkbox" role="switch" ${s.enabled?'checked':''} data-act="toggle" data-id="${s.id}" aria-label="启用 ${esc(s.name)}"><i></i></label></header><div class="dots" role="img" aria-label="最近 ${a.length} 集的状态">${a.map(i=>`<i class="${i.status}" title="第 ${i.ep} 集 ${ST[i.status][0]}">${i.ep}</i>`).join('')||'<small style="grid-column:1/-1">还没有条目</small>'}</div><div class="rowx">${btn('pull','refresh','拉取',s.id,'',st.busy?'disabled':'')}${ib('edit','edit','编辑 '+s.name,s.id)}${ib('copy','copy','复制 '+s.name,s.id)}${ib('del','trash','删除 '+s.name,s.id,'bad')}</div></article>`}).join('')}</div></div>`,
+  find:t=>`<div class="find"><header class="hd"><h1>搜索</h1>${tabs([['find/res','资源'],['find/subt','字幕']])}</header>${t==='subt'?subtForm():searchForm()}</div><div class="ct">${t==='subt'?`<div class="sheet" style="margin-top:20px">${subtResults()}</div>`:relResults()}</div>`,
+  log:t=>`<header class="hd"><h1>记录</h1>${tabs([['log/done','已完成',done().length],['log/rename','重命名'],['log/notify','通知']])}</header><div class="ct"><div class="sheet">${t==='rename'?T.rename():t==='notify'?T.notify():T.done()}</div></div>`,
+  settings:()=>`<header class="hd"><h1>设置</h1><span class="mob">${ib('go','logout','退出登录','login')}</span></header><div class="ct"><div class="tiles">${secs().map(s=>`<button class="tile ${s.ok?'':'todo'}" data-act="tile" data-id="${s.id}"><span class="row">${ic(s.i,24)}${ic('right',18)}</span><h2>${s.t}</h2><small class="cut">${s.s}</small></button>`).join('')}</div><div class="sech"><h2>AI 配置</h2>${btn('addai','plus','新增配置')}</div><div class="sheet">${T.ai()}</div></div>`
+ }};
+A.tile=id=>{const s=secs().find(s=>s.id===id);open(s.t,s.d,`<div class="db">${s.b}</div>`)};
+
+boot();
+</script>
+</body>
+</html>

@@ -8,10 +8,8 @@ import {
   readSessionSubmittedGuids
 } from './prowlarrSubmittedGuids';
 import { useToast } from './Toast';
-import { PROWLARR_OFFSCREEN_MIN_ITEMS } from './glassConstants';
 import { ProwlarrReleaseCard } from './ProwlarrReleaseCard';
 import { ProwlarrVirtualResultsGrid } from './ProwlarrVirtualResultsGrid';
-import { useOffscreenGlassGrid } from './useOffscreenGlassGrid';
 import {
   formatProwlarrBrowseProgress,
   hasBrowsedAllResults,
@@ -132,11 +130,6 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
   const virtualizeThreshold = useProwlarrVirtualizeThreshold();
 
   const useVirtualGrid = results.length > virtualizeThreshold;
-  useOffscreenGlassGrid(
-    resultsGridRef,
-    !useVirtualGrid && results.length > PROWLARR_OFFSCREEN_MIN_ITEMS,
-    [results.length, searching, useVirtualGrid]
-  );
 
   const handleVisibleRangeChange = useCallback((range: ProwlarrVisibleRange) => {
     setFurthestSeenIndex((current) => mergeFurthestSeenIndex(current, range));
@@ -424,10 +417,7 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
   if (config && !config.configured) {
     return (
       <section className="view">
-        <header className="view-header">
-          <h1>Prowlarr 搜索</h1>
-          <p>通过 Prowlarr 搜索电影/剧集 Torrent，并直接提交到 aria2 下载。</p>
-        </header>
+        <h1 className="sr-only">资源搜索</h1>
         <div className="panel">
           <p className="muted">请先在设置页配置 Prowlarr 地址、API Key 与保存目录。</p>
           {onGoSettings && (
@@ -442,29 +432,48 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
 
   return (
     <section className="view">
-      <header className="view-header prowlarr-search-header">
-        <div className="prowlarr-search-header-copy">
-          <h1>Prowlarr 搜索</h1>
-          <p>搜索电影或剧集 Torrent，支持搜索历史与批量下载。</p>
-        </div>
+      <header className="prowlarr-search-header">
+        <h1 className="sr-only">资源搜索</h1>
+        <p className="muted">搜索电影或剧集资源，勾选后可批量下载。</p>
         <button type="button" className="ghost prowlarr-history-trigger" onClick={() => void openHistoryModal()}>
           <History size={16} aria-hidden />
           搜索历史
         </button>
       </header>
 
-      <form className="panel" onSubmit={handleSearch}>
-        <div className="horizontal-actions">
+      <form className="search-form" onSubmit={handleSearch}>
+        <div className="search-box">
+          <Search size={20} aria-hidden />
+          <input
+            aria-label="关键词"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={searchPlaceholder}
+          />
+          <button type="submit" className="primary" disabled={searching}>
+            {searching && <Loader2 size={16} className="icon-spinning" aria-hidden />}
+            搜索
+          </button>
+        </div>
+        <div className="search-options">
           <label>
             类型
-            <select value={searchType} onChange={(event) => setSearchType(event.target.value as ProwlarrSearchType)}>
+            <select
+              className="form-select"
+              value={searchType}
+              onChange={(event) => setSearchType(event.target.value as ProwlarrSearchType)}
+            >
               <option value="movie">电影</option>
               <option value="tv">剧集</option>
             </select>
           </label>
           <label>
             排序
-            <select value={sortBy} onChange={(event) => handleSortChange(event.target.value as ProwlarrSortBy)}>
+            <select
+              className="form-select"
+              value={sortBy}
+              onChange={(event) => handleSortChange(event.target.value as ProwlarrSortBy)}
+            >
               <option value="size">大小</option>
               <option value="leechers">下载数</option>
               <option value="seeders">做种数</option>
@@ -473,22 +482,22 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
           </label>
           <label>
             方向
-            <select value={sortDir} onChange={(event) => handleSortDirChange(event.target.value as ProwlarrSortDir)}>
+            <select
+              className="form-select"
+              value={sortDir}
+              onChange={(event) => handleSortDirChange(event.target.value as ProwlarrSortDir)}
+            >
               <option value="desc">降序</option>
               <option value="asc">升序</option>
             </select>
           </label>
         </div>
-        <label className="grow">
-          关键词
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={searchPlaceholder} />
-        </label>
         {indexers.length > 0 && (
-          <fieldset className="indexer-fieldset">
-            <legend>索引器（不选则搜索全部 Torrent 索引器）</legend>
-            <div className="indexer-grid">
+          <fieldset className="chip-fieldset">
+            <legend>索引器（不选则搜索全部）</legend>
+            <div className="chip-options">
               {indexers.map((indexer) => (
-                <label key={indexer.id} className="indexer-option">
+                <label key={indexer.id} className="chip-option">
                   <input
                     type="checkbox"
                     checked={selectedIndexerIds.includes(indexer.id)}
@@ -500,16 +509,10 @@ export function ProwlarrSearchView({ onGoSettings, onGoActive }: ProwlarrSearchV
             </div>
           </fieldset>
         )}
-        <div className="horizontal-actions">
-          <button type="submit" className="primary" disabled={searching}>
-            {searching ? <Loader2 size={16} className="icon-spinning" aria-hidden /> : <Search size={16} aria-hidden />}
-            搜索
-          </button>
-        </div>
       </form>
 
       {results.length > 0 && (
-        <div className="panel prowlarr-results-toolbar">
+        <div className="prowlarr-results-toolbar">
           <div className="horizontal-actions">
             <label className="checkbox-row">
               <input type="checkbox" checked={allSelected} onChange={(event) => toggleSelectAll(event.target.checked)} />

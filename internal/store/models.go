@@ -13,27 +13,28 @@ type User struct {
 }
 
 type Subscription struct {
-	ID                  int64      `json:"id"`
-	Name                string     `json:"name"`
-	FeedURL             string     `json:"feed_url"`
-	Enabled             bool       `json:"enabled"`
-	PollIntervalMinutes int        `json:"poll_interval_minutes"`
-	PollCron            string     `json:"poll_cron"`
-	PollCronTimezone    string     `json:"poll_cron_timezone"`
-	DownloadDir         string     `json:"download_dir"`
-	IncludeKeywords     string     `json:"include_keywords"`
-	ExcludeKeywords     string     `json:"exclude_keywords"`
-	UseProxy            bool       `json:"use_proxy"`
-	RSSParser           string     `json:"rss_parser"`
-	AIRenameEnabled     bool       `json:"ai_rename_enabled"`
-	AIRenameSeason      int        `json:"ai_rename_season"`
-	AIRenameEpOffset    int        `json:"ai_rename_episode_offset"`
-	LastFetchedAt       *time.Time `json:"last_fetched_at,omitempty"`
-	LastError           string     `json:"last_error,omitempty"`
-	SortOrder           int        `json:"sort_order"`
-	NextPollAt          *time.Time `json:"next_poll_at,omitempty"` // 由 ApplySubscriptionNextPoll 计算，不入库
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	ID                  int64                  `json:"id"`
+	Name                string                 `json:"name"`
+	FeedURL             string                 `json:"feed_url"`
+	Enabled             bool                   `json:"enabled"`
+	PollIntervalMinutes int                    `json:"poll_interval_minutes"`
+	PollCron            string                 `json:"poll_cron"`
+	PollCronTimezone    string                 `json:"poll_cron_timezone"`
+	DownloadDir         string                 `json:"download_dir"`
+	IncludeKeywords     string                 `json:"include_keywords"`
+	ExcludeKeywords     string                 `json:"exclude_keywords"`
+	UseProxy            bool                   `json:"use_proxy"`
+	RSSParser           string                 `json:"rss_parser"`
+	AIRenameEnabled     bool                   `json:"ai_rename_enabled"`
+	AIRenameSeason      int                    `json:"ai_rename_season"`
+	AIRenameEpOffset    int                    `json:"ai_rename_episode_offset"`
+	LastFetchedAt       *time.Time             `json:"last_fetched_at,omitempty"`
+	LastError           string                 `json:"last_error,omitempty"`
+	SortOrder           int                    `json:"sort_order"`
+	NextPollAt          *time.Time             `json:"next_poll_at,omitempty"` // 由 ApplySubscriptionNextPoll 计算，不入库
+	ItemStats           *SubscriptionItemStats `json:"item_stats,omitempty"`   // 由 FillSubscriptionItemStats 填充，不入库
+	CreatedAt           time.Time              `json:"created_at"`
+	UpdatedAt           time.Time              `json:"updated_at"`
 }
 
 type Item struct {

@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
     "test": "tsc -p tsconfig.test.json && vitest run",
-    "check:contrast": "node scripts/check-glass-contrast.mjs && npm test -- --run glassContrast",
+    "check:contrast": "npm test -- --run themeContrast",
     "check:prowlarr-layout": "node scripts/check-prowlarr-layout-sync.mjs && npm test -- --run prowlarrLayoutConstants prowlarrRowHeightCache",
     "test:types": "tsc -p tsconfig.test.json",
     "test:e2e": "playwright test",

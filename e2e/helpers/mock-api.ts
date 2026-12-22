@@ -133,11 +133,7 @@ export async function mockLoggedInBound(
 export async function mockFeishuUnbind(page: Page) {
   await page.route('**/api/settings/feishu-binding', async (route) => {
     if (route.request().method() === 'DELETE') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ok: true })
-      });
+      // 先换好 me 的响应再返回：页面收到解绑结果后会立刻重新请求它
       await page.unroute('**/api/auth/me');
       await page.route('**/api/auth/me', (meRoute) =>
         meRoute.fulfill({
@@ -146,6 +142,11 @@ export async function mockFeishuUnbind(page: Page) {
           body: JSON.stringify({ id: 1, email: 'u@test.dev', feishu_bound: false })
         })
       );
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true })
+      });
       return;
     }
     await route.continue();

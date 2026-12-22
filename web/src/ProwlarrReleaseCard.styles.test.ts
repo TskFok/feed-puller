@@ -11,11 +11,10 @@ const styles = readFileSync(`${root}/src/styles.css`, 'utf8');
 describe('ProwlarrReleaseCard styles', () => {
   it('为标题、复选框和状态建立可收缩的三列网格', () => {
     expect(styles).toContain('grid-template-columns: 18px minmax(0, 1fr) auto;');
-    expect(styles).toContain('margin-top: 0;');
   });
 
   it('让操作栏和下载按钮保持在卡片宽度内', () => {
     expect(styles).toContain('.prowlarr-release-actions {\n  display: flex;\n  min-width: 0;');
-    expect(styles).toContain('.prowlarr-release-download {\n  flex: 0 0 auto;');
+    expect(styles).toContain('.prowlarr-release-download {\n  flex: 1 1 auto;');
   });
 });

@@ -1,129 +1,72 @@
-# Feed Puller — Glassmorphism 设计系统
+# Feed Puller — 片库设计规范
 
-全局设计规范（Source of Truth）。页面级覆盖见 `design-system/pages/`。
+全局设计规范（Source of Truth）。页面级规则见 `design-system/pages/`。
+选型时的四版原型在 `design-system/redesign/`，正式界面采用 `v2-library.html`。
 
-## 风格
+## 思路
 
-- **名称**：Glassmorphism（暗色默认 / 浅色变体）
-- **字体**：Inter（标题与正文，`--font-display` / `--font-body`）
-- **关键词**：磨砂玻璃、半透明、背景模糊、分层景深、渐变背景
+订阅就是用户在追的片子，所以首页是封面墙，不是任务表格。界面保持中性，颜色由封面提供；强调色只用于进度、选中和焦点。
 
-## 色彩令牌
+## 导航
 
-| 令牌 | 用途 |
-|------|------|
-| `--glass-primary` | 主色（青绿 #0D9488）、链接、焦点 |
-| `--glass-primary-light` | 主色浅变体 |
-| `--glass-accent` | 强调色（橙 #F97316） |
-| `--glass-success` | 成功 / 进行中 |
-| `--glass-text` | 主文字 |
-| `--glass-text-muted` | 次要说明 |
-| `--glass-panel` | 卡片 / 面板半透明底 |
-| `--glass-panel-solid` | 无模糊时的实心面板（离屏优化、降级） |
-| `--glass-border` / `--glass-border-soft` | 玻璃描边 |
-| `--glass-shadow` / `--glass-shadow-inset` | 外阴影与顶部高光 |
-| `--glass-btn` | 主按钮渐变 |
+- 五个入口：片库、找片、下载、记录、设置。宽屏在顶栏，≤700px 时变为底部标签栏。
+- 找片、下载、记录内部用 `.section-tabs` 切换，标签即页面标题；页面另有一个 `.sr-only` 的 `h1`。
+- 导航全部是真实链接，状态以 URL hash 为准（`route.ts`）。既有地址不可改名，用户可能已收藏。
+- `#ai-config` 打开设置页并滚动到 AI 配置。
 
-### 浅色模式对比度（WebAIM 抽查）
+## 颜色
 
-在 `--glass-panel: rgba(255,255,255,0.68)` 叠于 `#f0fdfa` 背景上：
+令牌只在 `styles.css` 顶部两个主题块中声明，组件不写死颜色。例外：封面、封面上的白字与角标、二维码白底。
 
-| 组合 | 近似对比度 | WCAG AA |
-|------|------------|---------|
-| 正文 `#134e4a` × 面板 | ≈ 9.3:1 | 通过 |
-| 次要 `#4a6964` × 面板 | ≈ 5.9:1 | 通过（≥4.5:1） |
+| 令牌 | 用途 | 浅色 | 深色 |
+|------|------|------|------|
+| `--bg` | 页面底色 | `#f1f1ef` | `#1a1817` |
+| `--panel` | 卡片、弹窗、输入框 | `#ffffff` | `#262322` |
+| `--ink` | 正文、主按钮底色 | `#1c1a19` | `#f6f2ee` |
+| `--mute` | 次要文字 | `#66605c` | `#b3aaa3` |
+| `--line` | 分隔线、进度条底 | `#dedbd7` | `#3a3634` |
+| `--field` | 输入框与次按钮描边 | `#b3ada7` | `#645d59` |
+| `--hover` | 悬停底色 | `#ebe9e6` | `#322e2c` |
+| `--acc` / `--on-acc` | 进度、选中、焦点环、角标 | `#c23a1e` / `#ffffff` | `#ff7f63` / `#2c0a02` |
+| `--ok` `--bad` `--warn` | 语义色 | `#1f7a4a` `#b3261e` `#94530a` | `#7bd3a0` `#ff9a8c` `#f5b971` |
 
-调整面板透明度时，请重新抽查次要文字对比度。
+文字对比度须 ≥4.5:1，焦点环与进度条 ≥3:1。改颜色后运行 `npm run check:contrast`，它直接读取 `styles.css`。
+修改 `--bg` 时同步 `theme.ts` 的 `THEME_COLORS` 与 `index.html` 的 `theme-color`。
 
-## 玻璃效果
+主题偏好为 `dark` / `light` / `system`，存于 localStorage `feed-puller-theme`。
 
-| 令牌 | 值 |
-|------|-----|
-| `--glass-blur` | 16px |
-| `--glass-saturate` | 180% |
-| `--glass-radius` | 16px |
-| `--glass-radius-lg` | 20px |
+## 字体与尺寸
 
-实现要点：
+- 系统中文字体栈，不加载网络字体。
+- 正文 15px，说明不小于 13px；`h1` 32px，区块 `h2` 20px，分区标签 24px。
+- 会变化的数字使用 `tabular-nums`。
+- 圆角：输入框 10px，封面 12px，卡片 14–16px，面板 18px，按钮为胶囊形。
+- 可点按目标不小于 44px（顶栏导航 40px）。
+- 内容最大宽度 1320px；断点 940px、700px。
 
-```css
-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
--webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-```
+## 组件
 
-配合半透明 `--glass-panel`、1px 边框、内高光阴影。
+- 按钮：`.primary`（每个区域一个）、`.ghost`、`.danger`、`.icon-button`（必须有 `aria-label` 与 `title`）。
+- 状态：`.status` + `.status-ok` / `.status-bad` / `.status-muted`，始终带文字，不只靠颜色。
+- 封面：`CoverArt` 按 seed 生成固定图案。订阅用订阅 id，手动下载用 `downloadCoverSeed`。
+- 弹窗：`AnimatedModal`。表单弹窗头尾固定，仅字段区滚动。
+- 长文本：`TruncatedText`，悬停可见全文。
 
-### 无 backdrop-filter 降级
+## 动效
 
-`styles.css` 使用 `@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))`：
+`--motion-fast` 180ms、`--motion-enter` 220ms。`prefers-reduced-motion` 下全部关闭，`applyTheme()` 也不添加 `theme-switching`。
 
-- 浅色：`--glass-panel` 提升至约 88% 不透明白
-- 暗色：面板改为近实心 `#141c2e` 系
-- 相关输入/侧栏令牌同步提高不透明度
+## 避免
 
-### 长列表性能（离屏模糊关闭）
-
-当 Prowlarr 结果 **>12** 条时，对 `.prowlarr-release-card` 使用 `IntersectionObserver`：
-
-- 视口外：添加 `.glass-surface--offscreen` → `backdrop-filter: none`，背景 `--glass-panel-solid`
-- 视口内：保持完整玻璃模糊
-- 辅助：`content-visibility: auto` + `contain-intrinsic-size`
-
-## 动效令牌
-
-| 令牌 | 默认 |
-|------|------|
-| `--motion-fast` | 180ms |
-| `--motion-enter` | 220ms |
-| `--motion-ease-out` | cubic-bezier(0.22, 1, 0.36, 1) |
-
-| 场景 | 类名 / 行为 |
-|------|-------------|
-| 主题切换 | `html.theme-switching`（`theme.ts` 在 reduced-motion 下跳过） |
-| 页面切换 | `.view-transition` → `view-in` |
-| 模态 | `.modal-overlay` / `.modal-panel` → `overlay-in` / `modal-in` |
-| Toast | `.toast` → `toast-in` |
-
-### prefers-reduced-motion
-
-- CSS 将 `--motion-*` 置 0，禁用关键帧与 hover 位移
-- `applyTheme()` 在 `prefers-reduced-motion: reduce` 时不添加 `theme-switching`
-
-## 主题
-
-| 偏好 | 说明 |
-|------|------|
-| `dark` | 固定玻璃暗色 |
-| `light` | 固定玻璃浅色 |
-| `system` | 跟随系统 |
-
-存储键：`feed-puller-theme`（localStorage）。
-
-## 反模式（避免）
-
-- 霓虹 `text-shadow` 作为主层次手段
-- 不透明实心面板替代玻璃层（除降级/离屏优化外）
-- 低对比度灰字（正文需 ≥4.5:1）
-- 用 emoji 作图标
-- 长列表每项始终开启 `backdrop-filter`（>12 条应启用离屏优化）
-
-## CI 对比度门禁
-
-```bash
-npm run check:contrast
-```
-
-- `scripts/check-glass-contrast.mjs`：校验 `styles.css` 浅色令牌与 WCAG 公式
-- `web/src/glassContrast.test.ts`：单元测试同一套令牌
-
-修改浅色 `--glass-panel` / `--glass-text-muted` 时须同步 `glassContrast.ts` 与脚本中的 `EXPECTED`。
+- 半透明面板与 `backdrop-filter`
+- 渐变文字、发光阴影、用 emoji 作图标
+- 卡片里再套卡片
+- 只靠悬停才能发现的操作
 
 ## 新页面检查清单
 
-1. 读 `MASTER.md`，再查 `design-system/pages/[page].md` 是否有覆盖
-2. 面板使用 `--glass-panel` + 标准 blur 模式
-3. 浅色正文/次要字对比度 ≥4.5:1（跑 `npm run check:contrast`）
-4. 模态用 `AnimatedModal`；尊重 reduced-motion
-5. 长列表网格：`useOffscreenGlassGrid`；>30 条使用 `ProwlarrVirtualResultsGrid` + `prowlarrRowHeightCache`
-6. 长表格：`useOffscreenGlassSurface` on `.table-wrap`（≥12 行）
-7. E2E 可测：`html.glass-no-backdrop-test` 模拟无 blur 降级（见 `e2e/glass-a11y.spec.ts`）
+1. 选用现有令牌与组件，确认深浅两套主题
+2. 宽 375px 时没有横向滚动
+3. 只用键盘可以完成操作，焦点可见
+4. 有加载、空、出错三种状态的文案
+5. `.workspace` 是唯一的页面滚动容器，虚拟列表依赖它

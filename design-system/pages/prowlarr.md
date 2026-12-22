@@ -1,32 +1,20 @@
-# Prowlarr 搜索页 — 页面覆盖
+# 找片
 
-继承 `design-system/MASTER.md`。以下为 Prowlarr 专属规则。
+继承 `design-system/MASTER.md`。两个标签：资源 `#prowlarr`、字幕 `#subtitles`。
 
-## 布局
+## 资源
 
-- 搜索表单：`.panel` 单列网格
-- 结果：**响应式卡片网格** `.prowlarr-results-grid`
-  - 小屏 1 列 · ≥640px 2 列 · ≥1024px 3 列
-- 搜索中骨架：`.prowlarr-release-card--skeleton` × 6
+- 搜索框 `.search-box`，其下为类型、排序、方向与索引器选项。
+- 结果 `.prowlarr-results-grid`：1 列；≥640px 2 列；≥1024px 3 列。断点须与 `useGridColumns.ts` 一致。
+- 卡片标题固定占两行，使同一行卡片等高。
+- 超过阈值（`prowlarrVirtualizeThreshold.ts`，最多 30 条）后由 `ProwlarrVirtualResultsGrid` 虚拟滚动。
+- 修改卡片高度后，同步 `prowlarrLayoutConstants.ts`、`styles.css` 回退值与 `check-prowlarr-layout-sync.mjs`，并运行 `npm run check:prowlarr-layout`。
+- 「搜索历史」打开弹窗时才加载记录。
 
-## 结果卡片 `.prowlarr-release-card`
+## 字幕
 
-- Chrome 双层边框：`border` + `::before` 光泽顶边
-- Hover：轻微上浮 + 青色光晕增强（`transform: translateY(-2px)`）
-- 选中态：`.prowlarr-release-card--selected` 粉色光晕
-- 元数据行：`.prowlarr-release-meta` 使用 tabular-nums
-- **性能（≤30 条）**：`.prowlarr-results-grid--scrollable` + `useOffscreenGlassGrid`（视口外 `.glass-surface--offscreen`）
-- **性能（>30 条）**：`ProwlarrVirtualResultsGrid`（窗口虚拟化 + `prowlarrRowHeightCache` 行高 session 缓存）
-- 布局常量：`prowlarrLayoutConstants.ts`（`--prowlarr-row-gap`、`--prowlarr-card-intrinsic-height`）
-- 阈值：`glassConstants.ts` 中 `GLASS_OFFSCREEN_MIN_ITEMS`（12）、`PROWLARR_VIRTUALIZE_THRESHOLD`（30）
+- 语言多选为 `.chip-option`；结果表格按语言分组，可再按语言筛选。
 
-## 搜索历史弹窗
+## 未配置
 
-- 标题区域右上使用“搜索历史”按钮；窄屏换行时仍右对齐，点击时才加载历史记录。
-- 使用标准弹窗展示历史；无记录时显示空状态。
-- 弹窗内沿用全局 `.history-chip`，hover 粉色半透明背景。
-
-## 空状态 / 未配置
-
-- 未配置 Prowlarr：`.panel` + 主 CTA `.primary` 跳转设置
-- 无结果：居中 muted 文案，不显示空表格
+显示说明与「前往设置」。

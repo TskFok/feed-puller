@@ -79,6 +79,10 @@ func (s *Server) handleSubscriptions(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		if err := s.store.FillSubscriptionItemStats(r.Context(), subscriptions); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		enrichSubscriptionsNextPoll(subscriptions)
 		writePaginatedJSON(w, http.StatusOK, subscriptions, total, params.Page, params.PageSize)
 	case http.MethodPost:

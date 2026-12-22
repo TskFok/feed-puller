@@ -480,7 +480,7 @@ func (s *Store) ListItemsPage(ctx context.Context, subscriptionID int64, page, p
 	`
 	var rows *sql.Rows
 	if subscriptionID > 0 {
-		rows, err = s.db.QueryContext(ctx, query+` WHERE subscription_id = ? ORDER BY id DESC LIMIT ? OFFSET ?`, subscriptionID, pageSize, offset)
+		rows, err = s.db.QueryContext(ctx, query+` WHERE subscription_id = ? ORDER BY COALESCE(published_at, created_at) DESC, id DESC LIMIT ? OFFSET ?`, subscriptionID, pageSize, offset)
 	} else {
 		rows, err = s.db.QueryContext(ctx, query+` ORDER BY id DESC LIMIT ? OFFSET ?`, pageSize, offset)
 	}

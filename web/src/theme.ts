@@ -6,8 +6,8 @@ export type ThemePreference = Theme | 'system';
 export const THEME_STORAGE_KEY = 'feed-puller-theme';
 
 const THEME_COLORS: Record<Theme, string> = {
-  dark: '#0c1222',
-  light: '#f0fdfa'
+  dark: '#1a1817',
+  light: '#f1f1ef'
 };
 
 const THEME_TRANSITION_MS = 220;

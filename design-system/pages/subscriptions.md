@@ -1,32 +1,22 @@
-# 订阅页 — 页面覆盖
+# 片库与订阅详情
 
 继承 `design-system/MASTER.md`。
 
-## 布局
+## 首页 `#subscriptions`（`LibraryView`）
 
-- 页头：`.view-header`，右上使用 `.subscription-create-trigger` 主按钮
-- 列表：`.table-wrap` 表格，拖拽列 `.sub-drag-col`
-- 编辑/新建：使用 `AnimatedModal`，表单 `.subscription-edit-form`
+- 首屏 `.hero`：左侧为进度最靠前的下载，右侧最多列出另外 4 个任务。没有下载时整块不显示。
+- 有失败、丢失或取消的下载时显示 `.problem-link`，指向 `#problems`。
+- 封面墙 `.cover-wall`：点击封面进详情，右下按钮直接拉取，拖动封面调整顺序。
+- 封面角标只显示一个，优先级：已停用 → 拉取失败 → N 集待下载 → N 集异常。
+- 数量来自列表接口的 `item_stats`。
 
-## 玻璃与性能
+## 详情 `#subscriptions/<id>`（`SubscriptionDetailView`）
 
-- 表格容器：`.table-wrap` 使用全局玻璃 blur + `--glass-panel`
-- 行数 ≥12：`.table-wrap` 绑定 `useOffscreenGlassSurface`，离屏时 `.glass-surface--offscreen`（实心 `--glass-panel-solid`）
-- 表格行：`tbody tr` 使用 `content-visibility: auto` 降低长页绘制成本
-- 拉取预览弹窗：`.fetch-preview-modal` + `.fetch-preview-table-wrap` 宽屏玻璃表格
+- 左侧为封面与配置摘要，右侧为拉取时间、操作和剧集。窄屏时配置移到剧集下方。
+- 剧集按发布时间倒序；集数由 `parseEpisode` 从标题识别，识别不出显示「—」。
+- 删除需二次确认。
 
-## 动效
+## 弹窗
 
-- 页面切换：`.view-transition`（`prefers-reduced-motion` 下禁用）
-- 模态：`AnimatedModal` → `.modal-overlay` / `.modal-panel` 入场动画在 reduced-motion 下为 `none`
-- 主题切换：设置页 `ThemePicker`，遵循 `theme-switching` / reduced-motion 规则
-
-## 交互
-
-- 行拖拽排序：`.sub-drag-handle`，悬停/over 态 `.sub-row-drag-over`
-- 拉取预览：`AnimatedModal` + `.fetch-preview-modal` 宽屏表格
-- 状态徽章：`.status-*` 语义色
-
-## 空状态
-
-- `.empty` 居中 muted 文案 + 可选「新增订阅」主 CTA
+- 新增、编辑、复制：`SubscriptionModal`
+- 拉取结果：`FetchPreviewModal`，可筛选、批量下载、批量改状态

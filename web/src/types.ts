@@ -101,6 +101,8 @@ export type Subscription = {
   next_poll_at?: string;
   /** 列表排序权重，越小越靠前 */
   sort_order?: number;
+  /** 条目数量汇总，仅列表接口返回 */
+  item_stats?: { total: number; waiting: number; problem: number };
 };
 
 /** 推算下次拉取时间时提交的调度草稿（不含订阅名称等） */

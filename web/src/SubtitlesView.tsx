@@ -142,10 +142,7 @@ export function SubtitlesView({ onGoSettings }: SubtitlesViewProps) {
   if (config === null && !error) {
     return (
       <section className="view">
-        <header className="view-header">
-          <h1>字幕</h1>
-          <p>通过 OpenSubtitles 搜索字幕并保存到服务器目录。</p>
-        </header>
+        <h1 className="sr-only">字幕搜索</h1>
         <div className="panel">
           <p className="muted">正在加载…</p>
         </div>
@@ -156,10 +153,7 @@ export function SubtitlesView({ onGoSettings }: SubtitlesViewProps) {
   if (!config?.configured) {
     return (
       <section className="view">
-        <header className="view-header">
-          <h1>字幕</h1>
-          <p>通过 OpenSubtitles 搜索字幕并保存到服务器目录。</p>
-        </header>
+        <h1 className="sr-only">字幕搜索</h1>
         <div className="panel">
           {error ? <p role="alert">{error}</p> : (
             <p className="muted">请先在设置页填写 OpenSubtitles 用户名、密码、API Key 和下载目录。</p>
@@ -176,21 +170,26 @@ export function SubtitlesView({ onGoSettings }: SubtitlesViewProps) {
 
   return (
     <section className="view">
-      <header className="view-header">
-        <h1>字幕</h1>
-        <p>按名称与语言搜索字幕，将选中文件保存到配置的服务器目录。</p>
-      </header>
-
-      <form className="panel" onSubmit={handleSearch}>
-        <label className="grow">
-          名称
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="例如：Inception" />
-        </label>
-        <fieldset className="language-fieldset">
+      <h1 className="sr-only">字幕搜索</h1>
+      <form className="search-form" onSubmit={handleSearch}>
+        <div className="search-box">
+          <Search size={20} aria-hidden />
+          <input
+            aria-label="名称"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="例如：Inception"
+          />
+          <button type="submit" className="primary" disabled={searching || !joinSubtitleLanguages(languages)}>
+            {searching && <Loader2 size={16} className="icon-spinning" aria-hidden />}
+            搜索
+          </button>
+        </div>
+        <fieldset className="chip-fieldset">
           <legend>语言</legend>
-          <div className="language-options">
+          <div className="chip-options">
             {LANGUAGE_OPTIONS.map((option) => (
-              <label key={option.value} className="language-option">
+              <label key={option.value} className="chip-option">
                 <input
                   type="checkbox"
                   checked={languages.includes(option.value)}
@@ -201,15 +200,9 @@ export function SubtitlesView({ onGoSettings }: SubtitlesViewProps) {
             ))}
           </div>
         </fieldset>
-        <div className="horizontal-actions">
-          <button type="submit" className="primary" disabled={searching || !joinSubtitleLanguages(languages)}>
-            {searching ? <Loader2 size={16} className="icon-spinning" aria-hidden /> : <Search size={16} aria-hidden />}
-            搜索
-          </button>
-        </div>
       </form>
 
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <p role="alert" className="inline-error">{error}</p> : null}
 
       {items.length > 0 ? (
         <div className="subtitles-results-wrap">

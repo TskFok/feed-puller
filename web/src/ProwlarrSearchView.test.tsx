@@ -265,7 +265,7 @@ describe('ProwlarrSearchView', () => {
     fireEvent.click(screen.getByRole('button', { name: '下载' }));
 
     await waitFor(() => expect(screen.getByText('已提交下载')).toBeInTheDocument());
-    expect(screen.getByRole('heading', { name: 'Prowlarr 搜索' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '资源搜索' })).toBeInTheDocument();
     expect(screen.getByText('Inception 2010')).toBeInTheDocument();
   });
 

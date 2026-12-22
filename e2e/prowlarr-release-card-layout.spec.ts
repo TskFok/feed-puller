@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mockLoggedIn, resetClientState } from './helpers/mock-api';
-import { makeProwlarrRelease, mockProwlarrConfigured } from './helpers/glass';
+import { makeProwlarrRelease, mockProwlarrConfigured } from './helpers/prowlarr';
 
 test.describe('Prowlarr 结果卡片窄屏布局', () => {
   test.beforeEach(async ({ page }) => {
@@ -23,7 +23,7 @@ test.describe('Prowlarr 结果卡片窄屏布局', () => {
   });
 
   test('超长已提交标题在窄屏中仍保持卡片布局约束', async ({ page }) => {
-    const title = '一段非常长的 Prowlarr 搜索结果标题，用于验证窄屏时标题只能在单行内省略而不会挤出状态或下载按钮'.repeat(4);
+    const title = '一段非常长的 Prowlarr 搜索结果标题，用于验证窄屏时标题最多两行并省略而不会挤出状态或下载按钮'.repeat(4);
     await mockProwlarrConfigured(page);
     await page.route('**/api/prowlarr/submitted-guids**', (route) =>
       route.fulfill({
@@ -68,11 +68,8 @@ test.describe('Prowlarr 结果卡片窄屏布局', () => {
       return {
         checkboxTop: checkboxRect.top,
         titleTop: titleRect.top,
-        titleClientWidth: titleElement.clientWidth,
-        titleScrollWidth: titleElement.scrollWidth,
-        titleWhiteSpace: style.whiteSpace,
-        titleOverflow: style.overflow,
-        titleTextOverflow: style.textOverflow,
+        titleLines: Math.round(titleElement.clientHeight / parseFloat(style.lineHeight)),
+        titleClipped: titleElement.scrollHeight > titleElement.clientHeight,
         buttonLeft: downloadRect.left,
         buttonRight: downloadRect.right,
         buttonTop: downloadRect.top,
@@ -86,11 +83,9 @@ test.describe('Prowlarr 结果卡片窄屏布局', () => {
       };
     });
 
-    expect(layout.checkboxTop).toBeCloseTo(layout.titleTop, 1);
-    expect(layout.titleScrollWidth).toBeGreaterThan(layout.titleClientWidth);
-    expect(layout.titleWhiteSpace).toBe('nowrap');
-    expect(layout.titleOverflow).toBe('hidden');
-    expect(layout.titleTextOverflow).toBe('ellipsis');
+    expect(Math.abs(layout.checkboxTop - layout.titleTop)).toBeLessThanOrEqual(4);
+    expect(layout.titleLines).toBe(2);
+    expect(layout.titleClipped).toBe(true);
     expect(layout.buttonLeft).toBeGreaterThanOrEqual(Math.max(layout.actionsLeft, 0));
     expect(layout.buttonRight).toBeLessThanOrEqual(Math.min(layout.actionsRight, layout.viewportWidth));
     expect(layout.buttonTop).toBeGreaterThanOrEqual(Math.max(layout.actionsTop, 0));

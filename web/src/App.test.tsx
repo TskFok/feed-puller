@@ -19,6 +19,18 @@ function isAIConfigsListPath(path: string) {
   return path === '/api/ai-configs' || path.startsWith('/api/ai-configs?');
 }
 
+/** 详情页按 id 取单条订阅：复用用例里列表接口的数据 */
+function serveSubscriptionDetail(id: number) {
+  const inner = globalThis.fetch;
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === `/api/subscriptions/${id}` && (init?.method ?? 'GET').toUpperCase() === 'GET') {
+      const list = (await (await inner('/api/subscriptions')).json()) as { id: number }[];
+      return new Response(JSON.stringify(list.find((sub) => sub.id === id)), { status: 200 });
+    }
+    return inner(input, init);
+  });
+}
+
 describe('App', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -102,7 +114,7 @@ describe('App', () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'feed-puller' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '玻璃浅色' }));
+    fireEvent.click(screen.getByRole('button', { name: '浅色' }));
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(localStorage.getItem('feed-puller-theme')).toBe('light');
   });
@@ -220,7 +232,7 @@ describe('App', () => {
     expect(localStorage.getItem('feed-puller-feishu-banner-dismissed')).toBe('1');
   });
 
-  it('设置页可切换玻璃浅色主题', async () => {
+  it('设置页可切换浅色主题', async () => {
     localStorage.clear();
     vi.stubGlobal(
       'fetch',
@@ -264,7 +276,7 @@ describe('App', () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByRole('heading', { name: '设置' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '玻璃浅色' }));
+    fireEvent.click(screen.getByRole('button', { name: '浅色' }));
     expect(document.documentElement.dataset.theme).toBe('light');
     expect(localStorage.getItem('feed-puller-theme')).toBe('light');
   });
@@ -450,7 +462,7 @@ describe('App', () => {
       })
     );
 
-    expect(await screen.findByRole('heading', { name: '订阅' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '我的订阅' })).toBeInTheDocument();
     delete window.QRLogin;
   });
 
@@ -649,7 +661,7 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('暂无订阅')).toBeInTheDocument());
   });
 
@@ -673,10 +685,10 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
     const trigger = screen.getByRole('button', { name: '新增订阅' });
     expect(trigger).toHaveClass('primary', 'subscription-create-trigger');
-    expect(trigger.parentElement).toHaveClass('view-header');
+    expect(trigger.parentElement).toHaveClass('view-header-actions');
     fireEvent.click(trigger);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '新增订阅' })).toBeInTheDocument();
@@ -718,7 +730,7 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /新增订阅/ }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('radio', { name: /Crontab/ }));
@@ -751,7 +763,7 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /新增订阅/ }));
     const dialog = await screen.findByRole('dialog');
     const parserSelect = within(dialog).getByRole('combobox', { name: 'RSS 解析器' });
@@ -760,7 +772,7 @@ describe('App', () => {
     expect(within(parserSelect).getByRole('option', { name: /蜜柑/ })).toBeInTheDocument();
   });
 
-  it('订阅列表展示上次与下次拉取摘要', async () => {
+  it('订阅详情展示上次与下次拉取时间', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -797,11 +809,13 @@ describe('App', () => {
       })
     );
 
+    serveSubscriptionDetail(9);
+    window.location.hash = '#subscriptions/9';
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    expect(screen.getByText('上次')).toBeInTheDocument();
-    expect(screen.getByText('下次')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo' })).toBeInTheDocument());
+    expect(screen.getByText(/上次拉取/)).toBeInTheDocument();
+    expect(screen.getByText(/下次拉取/)).toBeInTheDocument();
     expect(screen.getByText(/2026\/5\/19 18:00:00/)).toBeInTheDocument();
     expect(screen.getByText(/2030\/5\/19 19:00:00/)).toBeInTheDocument();
   });
@@ -851,10 +865,12 @@ describe('App', () => {
       })
     );
 
+    serveSubscriptionDetail(9);
+    window.location.hash = '#subscriptions/9';
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /编辑/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/上次拉取/)).toBeInTheDocument();
     expect(within(dialog).getByText(/下次预计拉取/)).toBeInTheDocument();
@@ -896,10 +912,12 @@ describe('App', () => {
       })
     );
 
+    serveSubscriptionDetail(9);
+    window.location.hash = '#subscriptions/9';
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /编辑/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '编辑订阅' })).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: '编辑订阅' })).toBeInTheDocument();
@@ -967,7 +985,7 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /新增订阅/ }));
 
     const dialog = await screen.findByRole('dialog', { name: '新增订阅' });
@@ -1024,10 +1042,12 @@ describe('App', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
+    serveSubscriptionDetail(9);
+    window.location.hash = '#subscriptions/9';
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /复制 Demo/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
 
     const dialog = await screen.findByRole('dialog', { name: '新增订阅' });
     expect(screen.getByRole('heading', { name: '新增订阅' })).toBeInTheDocument();
@@ -1045,7 +1065,7 @@ describe('App', () => {
     expect(postCalls).toHaveLength(0);
   });
 
-  it('订阅列表的行内操作按钮使用非透明操作样式', async () => {
+  it('片库卡片链接到详情，并可直接拉取', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1083,13 +1103,9 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /拉取/ })).toHaveClass('subscription-action');
-    expect(screen.getByRole('button', { name: /编辑/ })).toHaveClass('subscription-action');
-    expect(screen.getByRole('button', { name: /复制 Demo/ })).toHaveClass('subscription-action');
-    const actions = screen.getByRole('button', { name: /拉取/ }).closest<HTMLElement>('.subscription-actions');
-    expect(actions).toHaveClass('subscription-actions--single-row');
-    expect(screen.getByRole('columnheader', { name: '拉取调度' })).toHaveClass('sub-schedule-col');
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    expect(await screen.findByRole('link', { name: '查看 Demo' })).toHaveAttribute('href', '#subscriptions/9');
+    expect(screen.getByRole('button', { name: '拉取 Demo' })).toBeEnabled();
   });
 
   it('订阅名称以单行省略展示并保留完整悬停提示', async () => {
@@ -1178,9 +1194,11 @@ describe('App', () => {
         ([url, init]) => String(url) === '/api/subscriptions/9' && (init?.method ?? 'GET').toUpperCase() === 'DELETE'
       );
 
+    serveSubscriptionDetail(9);
+    window.location.hash = '#subscriptions/9';
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Demo' })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '删除' }));
 
     const dialog = await screen.findByRole('dialog', { name: '删除订阅' });
@@ -1255,8 +1273,8 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: /拉取结果 · Demo/ })).toBeInTheDocument();
     expect(within(dialog).getByText('Episode 1')).toBeInTheDocument();
@@ -1322,8 +1340,8 @@ describe('App', () => {
 
       render(<App />);
 
-      await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-      fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+      await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+      fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
       expect(await screen.findByText('拉取完成')).toBeInTheDocument();
 
       await act(async () => {
@@ -1392,8 +1410,8 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: /拉取结果 · Demo/ })).toBeInTheDocument();
     expect(within(dialog).getByRole('cell', { name: '已处理' })).toBeInTheDocument();
@@ -1484,8 +1502,8 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: '选择 Pending' }));
     fireEvent.click(within(dialog).getByRole('button', { name: /标记已处理（1）/ }));
@@ -1564,8 +1582,8 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: '选择 Pending' }));
     fireEvent.click(within(dialog).getByRole('button', { name: /标记已处理（1）/ }));
@@ -1672,8 +1690,8 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
     const dialog = await screen.findByRole('dialog');
     const rowA = within(dialog).getByText('Item A').closest('tr')!;
     const rowB = within(dialog).getByText('Item B').closest('tr')!;
@@ -1768,8 +1786,8 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: '选择 Pending' }));
     fireEvent.click(within(dialog).getByRole('button', { name: /标记已处理（1）/ }));
@@ -1872,8 +1890,8 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByText('Pending Item')).toBeInTheDocument();
@@ -1979,8 +1997,8 @@ describe('App', () => {
 
     render(<App />);
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /拉取/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(await screen.findByRole('button', { name: '拉取 Demo' }));
     const dialog = await screen.findByRole('dialog');
     const checkboxes = within(dialog).getAllByRole('checkbox');
     fireEvent.click(checkboxes[1]);
@@ -1991,10 +2009,10 @@ describe('App', () => {
     expect(await screen.findByText(/已提交 2 条下载任务/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '查看进度' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByRole('heading', { name: '下载中' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '进行中' })).toBeInTheDocument();
   });
 
-  it('订阅列表可通过拖拽手柄调整顺序', async () => {
+  it('可拖动封面调整订阅顺序', async () => {
     const reorderCalls: number[][] = [];
     let subscriptionOrder = [1, 2];
     const subscriptionPayload = [
@@ -2068,8 +2086,8 @@ describe('App', () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByText('First')).toBeInTheDocument());
-    const handles = screen.getAllByRole('button', { name: /拖动调整/ });
-    expect(handles).toHaveLength(2);
+    const cards = screen.getAllByRole('article');
+    expect(cards).toHaveLength(2);
 
     const dataTransfer = {
       effectAllowed: 'move',
@@ -2077,16 +2095,16 @@ describe('App', () => {
       setData: vi.fn(),
       getData: vi.fn()
     };
-    const rows = screen.getAllByRole('row').slice(1);
-    fireEvent.dragStart(handles[0], { dataTransfer });
-    fireEvent.dragOver(rows[1], { dataTransfer });
-    fireEvent.drop(rows[1], { dataTransfer });
+    fireEvent.dragStart(cards[0], { dataTransfer });
+    fireEvent.dragOver(cards[1], { dataTransfer });
+    fireEvent.drop(cards[1], { dataTransfer });
 
     await waitFor(() => expect(reorderCalls.length).toBe(1));
     expect(reorderCalls[0]).toEqual([2, 1]);
     expect(await screen.findByText('订阅顺序已保存')).toBeInTheDocument();
-    const names = screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[1].textContent);
-    expect(names).toEqual(['Second', 'First']);
+    await waitFor(() =>
+      expect(screen.getAllByRole('article').map((card) => card.getAttribute('aria-label'))).toEqual(['Second', 'First'])
+    );
   });
 
   it('登录后可进入下载中列表并显示进度', async () => {
@@ -2131,12 +2149,12 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '下载中' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: '下载中' })).toBeInTheDocument());
-    expect(screen.getByText('进行中番剧')).toBeInTheDocument();
-    expect(screen.getByText(/50\.0%/)).toBeInTheDocument();
-    expect(screen.getByText('1.0 KB/s')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: /^下载/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '进行中' })).toBeInTheDocument());
+    expect(await screen.findByTitle('进行中番剧')).toBeInTheDocument();
+    expect(await screen.findByText(/50\.0%/)).toBeInTheDocument();
+    expect(await screen.findByText('1.0 KB/s')).toBeInTheDocument();
   });
 
   it('下载中列表的长错误使用单行省略并保留完整提示', async () => {
@@ -2183,11 +2201,11 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '下载中' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: '下载中' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: /^下载/ }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '进行中' })).toBeInTheDocument());
 
-    const error = screen.getByTitle(longStatusError);
+    const error = await screen.findByTitle(longStatusError);
     expect(error).toHaveClass('truncated-text');
     expect(error).toHaveClass('inline-error');
   });
@@ -2243,10 +2261,9 @@ describe('App', () => {
       })
     );
 
+    window.location.hash = '#active';
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '下载中' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: '下载中' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '进行中' })).toBeInTheDocument());
     expect(activeCallCount).toBe(1);
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -2312,9 +2329,10 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '下载完成' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: '下载完成' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: /^下载/ }));
+    fireEvent.click(await screen.findByRole('link', { name: '已完成' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '已完成' })).toBeInTheDocument());
     const renameButton = screen.getByRole('button', { name: '重命名' });
     expect(renameButton).toBeEnabled();
     fireEvent.click(renameButton);
@@ -2371,9 +2389,10 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '下载完成' }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: '下载完成' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: /^下载/ }));
+    fireEvent.click(await screen.findByRole('link', { name: '已完成' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '已完成' })).toBeInTheDocument());
     expect(completedCallCount).toBe(1);
 
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -2435,12 +2454,10 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'AI 配置' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: '设置' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'AI 配置' })).toBeInTheDocument());
-    const trigger = screen.getByRole('button', { name: '新增配置' });
-    expect(trigger).toHaveClass('primary', 'ai-config-create-trigger');
-    expect(trigger.parentElement).toHaveClass('view-header');
+    const trigger = await screen.findByRole('button', { name: '新增配置' });
     fireEvent.click(trigger);
 
     const dialog = await screen.findByRole('dialog');
@@ -2479,8 +2496,8 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'AI 配置' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: '设置' }));
     fireEvent.click(await screen.findByRole('button', { name: '新增配置' }));
 
     const dialog = await screen.findByRole('dialog', { name: '新增 AI 配置' });
@@ -2537,9 +2554,9 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'AI 配置' }));
-    fireEvent.click(await screen.findByRole('button', { name: '编辑' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑 Demo' }));
 
     const dialog = await screen.findByRole('dialog', { name: '编辑 AI 配置' });
     const form = dialog.querySelector<HTMLFormElement>('form.ai-config-edit-form');
@@ -2587,9 +2604,9 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'AI 配置' }));
-    fireEvent.click(screen.getByRole('button', { name: '新增配置' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '新增配置' }));
 
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('API Key'), { target: { value: 'sk-test' } });
@@ -2643,10 +2660,10 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'AI 配置' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: '设置' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'AI 配置' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '新增配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '新增配置' }));
 
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('模型名称'), { target: { value: 'DeepSeek' } });
@@ -2688,41 +2705,8 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '下载中' })).toBeInTheDocument());
-    expect(screen.queryByRole('heading', { name: '订阅' })).not.toBeInTheDocument();
-  });
-
-  it('登录后可折叠侧栏并为工作区留出更多空间', async () => {
-    localStorage.clear();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const path = String(input);
-        if (path === '/api/auth/me') {
-          return new Response(JSON.stringify({ id: 1, email: 'u@test.dev', feishu_bound: false }), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' }
-          });
-        }
-        if (isSubscriptionsListPath(path)) {
-          return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      })
-    );
-
-    render(<App />);
-
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    expect(document.querySelector('.app-shell--sidebar-collapsed')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: '收起侧栏' }));
-    expect(document.querySelector('.app-shell--sidebar-collapsed')).toBeInTheDocument();
-    expect(localStorage.getItem('feed-puller-sidebar-collapsed')).toBe('1');
-
-    fireEvent.click(screen.getByRole('button', { name: '展开侧栏' }));
-    expect(document.querySelector('.app-shell--sidebar-collapsed')).not.toBeInTheDocument();
-    expect(localStorage.getItem('feed-puller-sidebar-collapsed')).toBe('0');
+    await waitFor(() => expect(screen.getByRole('heading', { name: '进行中' })).toBeInTheDocument());
+    expect(screen.queryByRole('heading', { name: '我的订阅' })).not.toBeInTheDocument();
   });
 
   it('切换标签页时同步 URL hash', async () => {
@@ -2748,12 +2732,13 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '下载完成' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: /^下载/ }));
+    fireEvent.click(await screen.findByRole('link', { name: '已完成' }));
     await waitFor(() => expect(window.location.hash).toBe('#completed'));
   });
 
-  it('登录后点击字幕侧栏同步 URL hash', async () => {
+  it('从找片进入字幕后同步 URL hash', async () => {
     window.location.hash = '';
     vi.stubGlobal(
       'fetch',
@@ -2785,8 +2770,9 @@ describe('App', () => {
     );
 
     render(<App />);
-    await waitFor(() => expect(screen.getByRole('heading', { name: '订阅' })).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '字幕' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: '我的订阅' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('link', { name: '找片' }));
+    fireEvent.click(await screen.findByRole('link', { name: '字幕' }));
     await waitFor(() => expect(window.location.hash).toBe('#subtitles'));
   });
 

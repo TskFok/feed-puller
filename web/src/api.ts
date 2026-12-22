@@ -98,6 +98,7 @@ export const api = {
       page,
       pageSize
     ),
+  subscription: (id: number) => request<Subscription>(`/api/subscriptions/${id}`),
   subscriptionIds: () => request<{ ids: number[] }>('/api/subscriptions/ids'),
   createSubscription: (payload: Omit<Subscription, 'id'>) =>
     request<Subscription>('/api/subscriptions', { method: 'POST', json: payload }),

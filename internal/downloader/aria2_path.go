@@ -54,3 +54,22 @@ func aria2FileEntryComplete(entry map[string]any) bool {
 	}
 	return aria2Numeric(entry["completedLength"]) >= total
 }
+
+// Aria2PrimaryFile 返回任务中体积最大的非元数据文件及其大小；文件信息尚不可用时 ok 为 false。
+func Aria2PrimaryFile(status map[string]any) (path string, size int64, ok bool) {
+	files, _ := status["files"].([]any)
+	for _, raw := range files {
+		entry, isMap := raw.(map[string]any)
+		if !isMap || !aria2FileEntrySelected(entry) {
+			continue
+		}
+		candidate, _ := entry["path"].(string)
+		candidate = strings.TrimSpace(candidate)
+		length := aria2Numeric(entry["length"])
+		if candidate == "" || length <= size || IsMetadataDownloadPath(candidate) {
+			continue
+		}
+		path, size, ok = candidate, length, true
+	}
+	return path, size, ok
+}

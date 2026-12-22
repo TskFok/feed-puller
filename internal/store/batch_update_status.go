@@ -43,7 +43,7 @@ func (s *Store) BatchUpdateItemDownloadStatus(ctx context.Context, itemIDs []int
 			continue
 		}
 		if _, err := s.db.ExecContext(ctx, `
-			UPDATE feed_items SET download_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+			UPDATE feed_items SET download_status = ?, download_failures = 0, next_retry_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?
 		`, next, id); err != nil {
 			return nil, fmt.Errorf("更新条目状态失败: %w", err)
 		}

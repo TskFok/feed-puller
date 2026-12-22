@@ -96,6 +96,7 @@ type PendingDownload struct {
 	SubscriptionID int64
 	URL            string
 	Dir            string
+	Status         string
 }
 
 // AIConfig 表示一条 OpenAI 兼容的 AI 服务配置。

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -107,5 +108,28 @@ func TestIsGIDNotFound(t *testing.T) {
 				t.Fatalf("IsGIDNotFound(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
+	}
+}
+
+// aria2 对 RPC 错误返回 HTTP 400，错误原因在响应体中。
+func TestTellStatusParsesRPCErrorFromHTTP400(t *testing.T) {
+	cases := []struct {
+		message     string
+		notFound    bool
+		unavailable bool
+	}{
+		{message: "No such download for GID#abcdef1234567890", notFound: true},
+		{message: "Unauthorized", unavailable: true},
+	}
+	for _, tc := range cases {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "1", "error": map[string]any{"code": 1, "message": tc.message}})
+		}))
+		_, err := NewAria2Client(server.URL, "").TellStatus(context.Background(), "abcdef1234567890")
+		server.Close()
+		if IsGIDNotFound(err) != tc.notFound || IsAria2Unavailable(err) != tc.unavailable {
+			t.Fatalf("%q: err=%v notFound=%v unavailable=%v", tc.message, err, IsGIDNotFound(err), IsAria2Unavailable(err))
+		}
 	}
 }

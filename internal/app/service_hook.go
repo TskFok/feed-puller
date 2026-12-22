@@ -8,7 +8,6 @@ import (
 
 	"feed-puller/internal/downloader"
 	"feed-puller/internal/downloads"
-	"feed-puller/internal/store"
 )
 
 // Aria2HookEvent 表示 aria2 钩子上报的事件类型。
@@ -51,7 +50,8 @@ var ErrAria2HookTaskNotFound = errors.New("aria2 hook: 未找到匹配的下载�
 
 // HandleAria2Hook 处理 aria2 钩子上报的事件。
 // 设计要点：
-//   - 幂等：已是终态（completed/failed/skipped）的任务直接返回 nil，便于脚本可重试。
+//   - 幂等：已是终态（completed/failed/skipped/cancelled）的任务直接返回 nil，便于脚本可重试；
+//     lost 任务仍接受完成事件，钩子足以证明文件已下载完成。
 //   - 推/拉双通道：与 SyncAria2DownloadStatus 并存，先到先记，事务避免冲突。
 //   - 不依赖 aria2 RPC：filePath 来自钩子参数，aria2 即使已清理记录也能正确入库。
 func (s *Service) HandleAria2Hook(ctx context.Context, gid string, event Aria2HookEvent, filePath, errMsg string) error {
@@ -68,7 +68,7 @@ func (s *Service) HandleAria2Hook(ctx context.Context, gid string, event Aria2Ho
 	}
 
 	switch downloads.DownloadStatus(task.Status) {
-	case downloads.StatusCompleted, downloads.StatusFailed, downloads.StatusSkipped:
+	case downloads.StatusCompleted, downloads.StatusFailed, downloads.StatusSkipped, downloads.StatusCancelled:
 		s.log.Info("aria2 hook: 任务已是终态，跳过",
 			"task_id", task.ID, "gid", gid, "status", task.Status, "event", event)
 		return nil
@@ -81,46 +81,18 @@ func (s *Service) HandleAria2Hook(ctx context.Context, gid string, event Aria2Ho
 				"task_id", task.ID, "gid", gid, "event", event, "file_path", filePath)
 			return nil
 		}
-		finalPath := s.resolveAria2HookFilePath(ctx, gid, filePath)
-		sub, subErr := s.store.GetSubscription(ctx, task.SubscriptionID)
-		item := store.Item{Title: ""}
-		if fetched, itemErr := s.store.GetItem(ctx, task.ItemID); itemErr == nil {
-			item = fetched
+		current, release, ok := s.beginFinalize(ctx, task.ID)
+		if !ok {
+			return nil
 		}
-		if subErr == nil {
-			finalPath = s.resolveDownloadFinalPath(ctx, sub, item, finalPath, task.ID)
-		} else {
-			s.log.Warn("aria2 hook: 读取订阅失败，跳过重命名",
-				"subscription_id", task.SubscriptionID, "error", subErr)
-		}
-		if err := s.store.CompleteDownloadTask(ctx, task.ID, task.ItemID, finalPath); err != nil {
-			return fmt.Errorf("记录下载完成失败: %w", err)
-		}
-		s.log.Info("aria2 hook: 下载已完成",
-			"task_id", task.ID, "item_id", task.ItemID, "gid", gid, "file_path", finalPath)
-		if subErr == nil {
-			s.notifyDownloadComplete(ctx, sub, item, finalPath)
-		}
-		return nil
+		defer release()
+		return s.completeTask(ctx, current, s.resolveAria2HookFilePath(ctx, gid, filePath))
 	case Aria2HookEventError:
 		text := strings.TrimSpace(errMsg)
 		if text == "" {
 			text = "aria2 下载失败 (hook)"
 		}
-		if err := s.store.FailDownloadTaskFromAria2(ctx, task.ID, task.ItemID, text); err != nil {
-			return fmt.Errorf("记录下载失败状态失败: %w", err)
-		}
-		s.log.Info("aria2 hook: 下载失败",
-			"task_id", task.ID, "item_id", task.ItemID, "gid", gid, "error", text)
-		sub, subErr := s.store.GetSubscription(ctx, task.SubscriptionID)
-		item := store.Item{Title: ""}
-		if fetched, itemErr := s.store.GetItem(ctx, task.ItemID); itemErr == nil {
-			item = fetched
-		}
-		if subErr == nil {
-			s.notifyDownloadFail(ctx, sub, item, text)
-		}
-		return nil
+		return s.failTask(ctx, task, text)
 	case Aria2HookEventStop:
 		// 用户/外部主动停止：保持 submitted 不变，仅记日志，
 		// 真正的状态变更由后续 complete/error 钩子或轮询兜底处理。

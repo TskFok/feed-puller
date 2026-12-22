@@ -483,7 +483,7 @@ func (s *Service) resolveProwlarrFinalPath(ctx context.Context, sub store.Subscr
 	if filePath == "" {
 		return ""
 	}
-	finalPath, renameErr := s.renameProwlarrAt(ctx, sub, item, filePath)
+	finalPath, renameErr := s.renameProwlarrAt(ctx, sub, item, filePath, false)
 	if renameErr != nil {
 		s.log.Warn("Prowlarr 重命名失败", "subscription_id", sub.ID, "file", filePath, "error", renameErr)
 		s.scheduleRenameRetry(ctx, taskID, filePath, renameErr.Error())
@@ -491,13 +491,17 @@ func (s *Service) resolveProwlarrFinalPath(ctx context.Context, sub store.Subscr
 	return finalPath
 }
 
-func (s *Service) renameProwlarrAt(ctx context.Context, sub store.Subscription, item store.Item, filePath string) (string, error) {
+// renameProwlarrAt 按 Prowlarr 元数据重命名。自动流程中信息不足时保留原文件名；manual 时返回错误告知原因。
+func (s *Service) renameProwlarrAt(ctx context.Context, sub store.Subscription, item store.Item, filePath string, manual bool) (string, error) {
 	filePath = strings.TrimSpace(s.mapDownloadPath(filePath))
 	if filePath == "" {
 		return "", fmt.Errorf("下载文件路径为空")
 	}
 	meta, ok := store.ParseProwlarrItemMeta(item.Link)
 	if !ok {
+		if manual {
+			return filePath, fmt.Errorf("缺少影片信息，无法重命名")
+		}
 		return filePath, nil
 	}
 	cfg, err := s.store.GetProwlarrConfig(ctx)
@@ -507,9 +511,9 @@ func (s *Service) renameProwlarrAt(ctx context.Context, sub store.Subscription, 
 	tmdbClient := tmdb.NewClient(cfg.TMDBAPIKey)
 	switch meta.MediaType {
 	case store.ProwlarrMediaTV:
-		return s.renameProwlarrTV(ctx, tmdbClient, meta, item.Title, filePath)
+		return s.renameProwlarrTV(ctx, tmdbClient, meta, item.Title, filePath, manual)
 	default:
-		if !cfg.MovieRenameEnabled {
+		if !manual && !cfg.MovieRenameEnabled {
 			return filePath, nil
 		}
 		return s.renameProwlarrMovie(ctx, tmdbClient, meta, item.Title, filePath)
@@ -541,7 +545,7 @@ func (s *Service) renameProwlarrMovie(ctx context.Context, client *tmdb.Client, 
 	return target, nil
 }
 
-func (s *Service) renameProwlarrTV(ctx context.Context, client *tmdb.Client, meta store.ProwlarrItemMeta, fallbackTitle, filePath string) (string, error) {
+func (s *Service) renameProwlarrTV(ctx context.Context, client *tmdb.Client, meta store.ProwlarrItemMeta, fallbackTitle, filePath string, manual bool) (string, error) {
 	showTitle := strings.TrimSpace(fallbackTitle)
 	if client.Enabled() {
 		details, err := client.GetTVDetails(ctx, meta.TmdbID, meta.TvdbID)
@@ -558,6 +562,9 @@ func (s *Service) renameProwlarrTV(ctx context.Context, client *tmdb.Client, met
 		}
 	}
 	if season < 1 || episode < 1 {
+		if manual {
+			return filePath, fmt.Errorf("未能识别季数或集数，无法重命名")
+		}
 		return filePath, nil
 	}
 	target, err := rename.BuildTVTargetPath(filePath, showTitle, season, episode)

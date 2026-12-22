@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -308,6 +310,21 @@ func (s *Server) handleCompletedDownloads(w http.ResponseWriter, r *http.Request
 	writePaginatedJSON(w, http.StatusOK, rows, total, params.Page, params.PageSize)
 }
 
+// handleProblemDownloads 列出失败、丢失或已取消的下载，供用户重新提交。
+func (s *Server) handleProblemDownloads(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	params := parsePageParams(r)
+	rows, total, err := s.store.ListProblemDownloadsPage(r.Context(), params.Page, params.PageSize)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writePaginatedJSON(w, http.StatusOK, rows, total, params.Page, params.PageSize)
+}
+
 func (s *Server) handleDownloadByID(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
@@ -333,7 +350,14 @@ func (s *Server) handleDownloadByID(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "接口不存在")
 			return
 		}
-		result, err := s.service.RetryCompletedDownloadRename(r.Context(), id)
+		var input struct {
+			FilePath string `json:"file_path"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "请求体无效")
+			return
+		}
+		result, err := s.service.RetryCompletedDownloadRename(r.Context(), id, input.FilePath)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return

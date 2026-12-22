@@ -27,8 +27,7 @@ func (e *Aria2RPCError) Error() string {
 }
 
 // IsGIDNotFound 判断错误是否为 aria2「GID 不存在」类型。
-// aria2 仅在任务进入终态（complete/error/removed）后才会从结果列表中清理记录，
-// 因此 GID 不存在通常意味着任务已结束、记录被清理或 aria2 已重启。
+// 可能是任务已结束后记录被清理，也可能是 aria2 重启丢失了未完成的任务，调用方需自行核实文件。
 func IsGIDNotFound(err error) bool {
 	var rpcErr *Aria2RPCError
 	if !errors.As(err, &rpcErr) {
@@ -42,6 +41,19 @@ func IsGIDNotFound(err error) bool {
 		return true
 	}
 	return false
+}
+
+// IsAria2Unavailable 判断错误是否与具体任务无关（连接失败、响应异常或密钥错误）。
+// 这类错误不应计入单个条目的失败次数。
+func IsAria2Unavailable(err error) bool {
+	if err == nil {
+		return false
+	}
+	var rpcErr *Aria2RPCError
+	if !errors.As(err, &rpcErr) {
+		return true
+	}
+	return strings.Contains(strings.ToLower(rpcErr.Message), "unauthorized")
 }
 
 type Aria2Client struct {
@@ -149,18 +161,19 @@ func (c *Aria2Client) call(ctx context.Context, method string, params []any, res
 	}
 	defer response.Body.Close()
 
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("请求 aria2 失败: HTTP %d", response.StatusCode)
-	}
-
 	var rpcResponse jsonRPCResponse
 	decoder := json.NewDecoder(response.Body)
 	decoder.UseNumber()
-	if err := decoder.Decode(&rpcResponse); err != nil {
-		return fmt.Errorf("解析 aria2 响应失败: %w", err)
-	}
-	if rpcResponse.Error != nil {
+	decodeErr := decoder.Decode(&rpcResponse)
+	// aria2 对 RPC 错误返回 HTTP 4xx/5xx，具体原因在响应体中，因此先看响应体再看状态码。
+	if decodeErr == nil && rpcResponse.Error != nil {
 		return &Aria2RPCError{Code: rpcResponse.Error.Code, Message: rpcResponse.Error.Message}
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return fmt.Errorf("请求 aria2 失败: HTTP %d", response.StatusCode)
+	}
+	if decodeErr != nil {
+		return fmt.Errorf("解析 aria2 响应失败: %w", decodeErr)
 	}
 	encoded, err := json.Marshal(rpcResponse.Result)
 	if err != nil {

@@ -157,30 +157,6 @@ func (s *Store) UpdateDownloadTaskFinalPath(ctx context.Context, taskID int64, f
 	return nil
 }
 
-// FailDownloadTaskFromAria2 将 aria2 侧失败同步到下载任务与 feed 条目。
-func (s *Store) FailDownloadTaskFromAria2(ctx context.Context, taskID, itemID int64, errText string) error {
-	errText = strings.TrimSpace(errText)
-	if errText == "" {
-		errText = "aria2 下载失败"
-	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE download_tasks SET status = 'failed', error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
-	`, errText, taskID); err != nil {
-		return fmt.Errorf("更新下载任务状态失败: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE feed_items SET download_status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = ?
-	`, itemID); err != nil {
-		return fmt.Errorf("更新条目下载状态失败: %w", err)
-	}
-	return tx.Commit()
-}
-
 // ListCompletedDownloads 返回已完成的下载记录（含条目标题与订阅名称）。
 func (s *Store) ListCompletedDownloads(ctx context.Context, limit int) ([]CompletedDownload, error) {
 	items, _, err := s.ListCompletedDownloadsPage(ctx, 1, limit)

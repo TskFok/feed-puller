@@ -388,19 +388,6 @@ func (s *Service) notifyDownloadFail(ctx context.Context, sub store.Subscription
 	s.queueFeishuNotifyFail(ctx, sub, item, errMsg)
 }
 
-func (s *Service) notifyDownloadCompleteAfterSync(ctx context.Context, task store.DownloadTask, finalPath string) {
-	sub, subErr := s.store.GetSubscription(ctx, task.SubscriptionID)
-	if subErr != nil {
-		s.log.Warn("飞书通知: 读取订阅失败", "subscription_id", task.SubscriptionID, "error", subErr)
-		return
-	}
-	item := store.Item{Title: ""}
-	if fetched, itemErr := s.store.GetItem(ctx, task.ItemID); itemErr == nil {
-		item = fetched
-	}
-	s.notifyDownloadComplete(ctx, sub, item, finalPath)
-}
-
 func (s *Service) notifyDownloadFailAfterSync(ctx context.Context, task store.DownloadTask, errMsg string) {
 	sub, subErr := s.store.GetSubscription(ctx, task.SubscriptionID)
 	if subErr != nil {

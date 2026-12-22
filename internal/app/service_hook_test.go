@@ -102,6 +102,12 @@ func TestHandleAria2Hook_CompleteWritesCompletedState(t *testing.T) {
 			"id", "item_id", "subscription_id", "url", "dir", "status", "aria2_gid", "error", "final_path", "created_at", "updated_at",
 		}).AddRow(7, 70, 3, "https://example.test/a.mp4", "/data", "submitted", "gid-hook-1", "", "", now, now))
 
+	mock.ExpectQuery(regexp.QuoteMeta(`FROM download_tasks WHERE id = ?`)).
+		WithArgs(int64(7)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "item_id", "subscription_id", "url", "dir", "status", "aria2_gid", "error", "final_path", "created_at", "updated_at",
+		}).AddRow(7, 70, 3, "https://example.test/a.mp4", "/data", "submitted", "gid-hook-1", "", "", now, now))
+
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM subscriptions WHERE id = ?`)).
 		WithArgs(int64(3)).
 		WillReturnRows(sqlmock.NewRows([]string{
@@ -146,11 +152,15 @@ func TestHandleAria2Hook_ErrorWritesFailedState(t *testing.T) {
 		}).AddRow(8, 80, 3, "https://example.test/b.mp4", "/data", "submitted", "gid-hook-2", "", "", now, now))
 
 	mock.ExpectBegin()
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE download_tasks SET status = 'failed', error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)).
-		WithArgs("tracker timeout", int64(8)).
+	mock.ExpectExec(regexp.QuoteMeta(`WHERE id = ? AND status = 'submitted'`)).
+		WithArgs("failed", "tracker timeout", int64(8)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE feed_items SET download_status = 'failed', updated_at = CURRENT_TIMESTAMP WHERE id = ?`)).
-		WithArgs(int64(80)).
+	mock.ExpectQuery(regexp.QuoteMeta(`MAX(id)`)).WithArgs(int64(80)).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(8))
+	mock.ExpectQuery(regexp.QuoteMeta(`SELECT download_failures`)).WithArgs(int64(80)).
+		WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(0))
+	mock.ExpectExec(regexp.QuoteMeta(`SET download_status = 'failed', download_failures = ?`)).
+		WithArgs(1, sqlmock.AnyArg(), int64(80)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 

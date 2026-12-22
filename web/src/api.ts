@@ -5,6 +5,7 @@ import type {
   AIConfigModelsResult,
   AIConfigTestResult,
   CompletedDownload,
+  ProblemDownload,
   RenameDownloadResult,
   DownloadTask,
   FeedItem,
@@ -138,8 +139,17 @@ export const api = {
       page,
       pageSize
     ),
-  retryCompletedDownloadRename: (taskId: number) =>
-    request<RenameDownloadResult>(`/api/downloads/${taskId}/rename`, { method: 'POST' }),
+  problemDownloads: async (page = 1, pageSize: PageSizeOption = DEFAULT_PAGE_SIZE): Promise<PaginatedResult<ProblemDownload>> =>
+    normalizePaginated<ProblemDownload>(
+      await request<PaginatedResult<ProblemDownload>>(`/api/downloads/problems?${pageQuery(page, pageSize)}`),
+      page,
+      pageSize
+    ),
+  retryCompletedDownloadRename: (taskId: number, filePath?: string) =>
+    request<RenameDownloadResult>(`/api/downloads/${taskId}/rename`, {
+      method: 'POST',
+      ...(filePath ? { json: { file_path: filePath } } : {})
+    }),
   proxy: () => request<{ proxy_url: string }>('/api/settings/proxy'),
   saveProxy: (proxy_url: string) =>
     request<{ proxy_url: string }>('/api/settings/proxy', { method: 'PUT', json: { proxy_url } }),

@@ -76,7 +76,7 @@ func TestRetryCompletedDownloadRename_PathMap(t *testing.T) {
 		WithArgs(target, int64(10)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
-	result, err := svc.RetryCompletedDownloadRename(context.Background(), 10)
+	result, err := svc.RetryCompletedDownloadRename(context.Background(), 10, from)
 	if err != nil {
 		t.Fatalf("RetryCompletedDownloadRename: %v", err)
 	}

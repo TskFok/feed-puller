@@ -81,10 +81,11 @@ var migrations = []string{
 	`UPDATE subscriptions SET sort_order = -id WHERE sort_order = 0 AND id > 0`,
 	`ALTER TABLE subscriptions
 		ADD COLUMN IF NOT EXISTS rss_parser VARCHAR(32) NOT NULL DEFAULT 'generic'`,
+	// 迁移每次启动都会全部重跑，MODIFY ENUM 必须始终列出全部取值，否则会因已有数据被截断而启动失败。
 	`ALTER TABLE feed_items
-		MODIFY COLUMN download_status ENUM('pending', 'submitting', 'submitted', 'failed', 'skipped', 'completed') NOT NULL DEFAULT 'pending'`,
+		MODIFY COLUMN download_status ENUM('pending', 'submitting', 'submitted', 'failed', 'skipped', 'completed', 'preview', 'lost', 'cancelled') NOT NULL DEFAULT 'pending'`,
 	`ALTER TABLE download_tasks
-		MODIFY COLUMN status ENUM('pending', 'submitting', 'submitted', 'failed', 'skipped', 'completed') NOT NULL`,
+		MODIFY COLUMN status ENUM('pending', 'submitting', 'submitted', 'failed', 'skipped', 'completed', 'lost', 'cancelled') NOT NULL`,
 	`CREATE TABLE IF NOT EXISTS ai_configs (
 		id BIGINT PRIMARY KEY AUTO_INCREMENT,
 		name VARCHAR(255) NOT NULL,
@@ -161,5 +162,8 @@ var migrations = []string{
 		INDEX idx_rename_history_created_at (created_at)
 	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	`ALTER TABLE feed_items
-		MODIFY COLUMN download_status ENUM('pending', 'submitting', 'submitted', 'failed', 'skipped', 'completed', 'preview') NOT NULL DEFAULT 'pending'`,
+		ADD COLUMN IF NOT EXISTS download_failures INT NOT NULL DEFAULT 0,
+		ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMP NULL DEFAULT NULL`,
+	`ALTER TABLE download_tasks
+		ADD COLUMN IF NOT EXISTS expected_size BIGINT NOT NULL DEFAULT 0`,
 }

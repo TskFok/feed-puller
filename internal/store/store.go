@@ -526,17 +526,22 @@ func (s *Store) ListDownloads(ctx context.Context, limit int) ([]DownloadTask, e
 	return scanDownloadTasks(rows)
 }
 
+// PendingDownloads 返回待提交的条目：新条目优先，其次是已到重试时间的失败条目。
+// download_failures 为 0 的失败条目来自引入重试上限之前的版本，视为可立即重试。
 func (s *Store) PendingDownloads(ctx context.Context, limit int) ([]PendingDownload, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.id, i.subscription_id, i.download_url, sub.download_dir
+		SELECT i.id, i.subscription_id, i.download_url, sub.download_dir, i.download_status
 		FROM feed_items i
 		JOIN subscriptions sub ON sub.id = i.subscription_id
-		WHERE i.download_status IN ('pending', 'preview', 'failed') AND i.download_url IS NOT NULL AND i.download_url <> ''
-		ORDER BY i.id ASC LIMIT ?
-	`, limit)
+		WHERE (
+			i.download_status IN ('pending', 'preview')
+			OR (i.download_status = 'failed' AND (i.download_failures = 0 OR i.next_retry_at <= ?))
+		) AND i.download_url IS NOT NULL AND i.download_url <> ''
+		ORDER BY i.download_status = 'failed' ASC, i.id ASC LIMIT ?
+	`, nowUTC(), limit)
 	if err != nil {
 		return nil, fmt.Errorf("查询待下载条目失败: %w", err)
 	}
@@ -544,7 +549,7 @@ func (s *Store) PendingDownloads(ctx context.Context, limit int) ([]PendingDownl
 	var pending []PendingDownload
 	for rows.Next() {
 		var item PendingDownload
-		if err := rows.Scan(&item.ItemID, &item.SubscriptionID, &item.URL, &item.Dir); err != nil {
+		if err := rows.Scan(&item.ItemID, &item.SubscriptionID, &item.URL, &item.Dir, &item.Status); err != nil {
 			return nil, err
 		}
 		pending = append(pending, item)
@@ -552,12 +557,10 @@ func (s *Store) PendingDownloads(ctx context.Context, limit int) ([]PendingDownl
 	return pending, rows.Err()
 }
 
-func (s *Store) MarkDownloadSubmitting(ctx context.Context, itemID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE feed_items SET download_status = 'submitting', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, itemID)
-	return err
-}
+// RecordDownloadSubmitted 记录条目已成功提交 aria2。
+func (s *Store) RecordDownloadSubmitted(ctx context.Context, pending PendingDownload, gid string) error {
+	const status = "submitted"
 
-func (s *Store) RecordDownloadResult(ctx context.Context, pending PendingDownload, status, gid, errText string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -566,7 +569,7 @@ func (s *Store) RecordDownloadResult(ctx context.Context, pending PendingDownloa
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO download_tasks (item_id, subscription_id, url, dir, status, aria2_gid, error)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, pending.ItemID, pending.SubscriptionID, pending.URL, pending.Dir, status, nullableString(gid), nullableString(errText))
+	`, pending.ItemID, pending.SubscriptionID, pending.URL, pending.Dir, status, nullableString(gid), nil)
 	if err != nil {
 		return err
 	}

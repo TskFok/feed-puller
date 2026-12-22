@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -29,6 +30,7 @@ type Service struct {
 	feishuBatchComplete    []feishuNotifyPayload
 	feishuBatchFail        []feishuNotifyPayload
 	feishuBatchTimer       *time.Timer
+	finalizing             sync.Map // 正在收尾的下载任务 ID
 	opensubtitlesMu        sync.Mutex
 	opensubtitlesClient    *opensubtitles.Client
 	opensubtitlesUser      string
@@ -143,24 +145,46 @@ func (s *Service) SubmitItemDownload(ctx context.Context, itemID int64) error {
 		SubscriptionID: item.SubscriptionID,
 		URL:            downloadURL,
 		Dir:            sub.DownloadDir,
+		Status:         item.DownloadStatus,
 	}
 	if strings.TrimSpace(pending.Dir) == "" {
-		_ = s.store.RecordDownloadResult(ctx, pending, "failed", "", "下载目录不能为空")
+		_, _ = s.store.RecordDownloadFailure(ctx, pending, "下载目录不能为空")
 		return fmt.Errorf("下载目录不能为空")
 	}
-	if err := s.store.MarkDownloadSubmitting(ctx, item.ID); err != nil {
+	claimed, err := s.store.ClaimItemForManualDownload(ctx, item.ID)
+	if err != nil {
 		return err
 	}
+	if !claimed {
+		return fmt.Errorf("条目正在提交下载，请稍候")
+	}
+	_, err = s.submitClaimedDownload(ctx, pending)
+	return err
+}
+
+// submitClaimedDownload 把已认领（submitting）的条目提交给 aria2 并记录结果。
+// 认领后不再响应调用方取消（如浏览器断开），否则条目会停留在 submitting。
+func (s *Service) submitClaimedDownload(ctx context.Context, pending store.PendingDownload) (store.DownloadFailure, error) {
+	ctx = context.WithoutCancel(ctx)
 	gid, err := s.Aria2Client().AddURI(ctx, pending.URL, pending.Dir)
 	if err != nil {
-		_ = s.store.RecordDownloadResult(ctx, pending, "failed", "", err.Error())
-		return err
+		if downloader.IsAria2Unavailable(err) {
+			if releaseErr := s.store.ReleaseDownloadClaim(ctx, pending.ItemID, pending.Status); releaseErr != nil {
+				s.log.Warn("恢复条目状态失败", "item_id", pending.ItemID, "error", releaseErr)
+			}
+			return store.DownloadFailure{}, err
+		}
+		failure, recordErr := s.store.RecordDownloadFailure(ctx, pending, err.Error())
+		if recordErr != nil {
+			s.log.Warn("记录下载失败状态失败", "item_id", pending.ItemID, "error", recordErr)
+		}
+		return failure, err
 	}
-	if err := s.store.RecordDownloadResult(ctx, pending, "submitted", gid, ""); err != nil {
-		return fmt.Errorf("记录下载任务失败: %w", err)
+	if err := s.store.RecordDownloadSubmitted(ctx, pending, gid); err != nil {
+		return store.DownloadFailure{}, fmt.Errorf("记录下载任务失败: %w", err)
 	}
-	s.log.Info("下载任务已提交", "item_id", item.ID, "gid", gid)
-	return nil
+	s.log.Info("下载任务已提交", "item_id", pending.ItemID, "gid", gid)
+	return store.DownloadFailure{}, nil
 }
 
 // CanSubmitItemDownload 判断条目是否可（再次）提交 aria2 下载。
@@ -210,6 +234,8 @@ func (s *Service) SubmitItemDownloads(ctx context.Context, itemIDs []int64) ([]s
 	return items, failures
 }
 
+// SubmitPendingDownloads 提交新条目与到期重试的失败条目。
+// aria2 不可用时停止本轮且不计入失败次数，待其恢复后继续。
 func (s *Service) SubmitPendingDownloads(ctx context.Context) error {
 	pending, err := s.store.PendingDownloads(ctx, 50)
 	if err != nil {
@@ -217,11 +243,20 @@ func (s *Service) SubmitPendingDownloads(ctx context.Context) error {
 	}
 	for _, item := range pending {
 		if strings.TrimSpace(item.Dir) == "" {
-			_ = s.store.RecordDownloadResult(ctx, item, "failed", "", "下载目录不能为空")
+			const reason = "下载目录不能为空"
+			failure, recordErr := s.store.RecordDownloadFailure(ctx, item, reason)
+			if recordErr != nil {
+				return recordErr
+			}
+			s.notifySubmitExhausted(ctx, item, failure, reason)
 			continue
 		}
-		if err := s.store.MarkDownloadSubmitting(ctx, item.ItemID); err != nil {
+		claimed, err := s.store.ClaimPendingDownload(ctx, item)
+		if err != nil {
 			return err
+		}
+		if !claimed {
+			continue
 		}
 		downloadURL := item.URL
 		sub, subErr := s.store.GetSubscription(ctx, item.SubscriptionID)
@@ -236,18 +271,26 @@ func (s *Service) SubmitPendingDownloads(ctx context.Context) error {
 			}
 		}
 		item.URL = downloadURL
-		gid, err := s.Aria2Client().AddURI(ctx, downloadURL, item.Dir)
-		if err != nil {
-			_ = s.store.RecordDownloadResult(ctx, item, "failed", "", err.Error())
-			s.log.Warn("提交 aria2 失败", "item_id", item.ItemID, "error", err)
+		failure, err := s.submitClaimedDownload(ctx, item)
+		if err == nil {
 			continue
 		}
-		if err := s.store.RecordDownloadResult(ctx, item, "submitted", gid, ""); err != nil {
-			return fmt.Errorf("记录下载任务失败: %w", err)
+		var rpcErr *downloader.Aria2RPCError
+		if !errors.As(err, &rpcErr) || downloader.IsAria2Unavailable(err) {
+			return err
 		}
-		s.log.Info("下载任务已提交", "item_id", item.ItemID, "gid", gid)
+		s.log.Warn("提交 aria2 失败", "item_id", item.ItemID, "error", err, "next_retry_at", failure.NextRetryAt)
+		s.notifySubmitExhausted(ctx, item, failure, err.Error())
 	}
 	return nil
+}
+
+func (s *Service) notifySubmitExhausted(ctx context.Context, item store.PendingDownload, failure store.DownloadFailure, reason string) {
+	if !failure.Exhausted() {
+		return
+	}
+	task := store.DownloadTask{ItemID: item.ItemID, SubscriptionID: item.SubscriptionID}
+	s.notifyDownloadFailAfterSync(ctx, task, exhaustedDownloadMessage(reason))
 }
 
 func ProxySettingKey() string {

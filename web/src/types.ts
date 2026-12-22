@@ -192,11 +192,32 @@ export type CompletedDownload = {
   completed_at: string;
 };
 
+export type MediaFile = {
+  path: string;
+  name: string;
+  size: number;
+  modified_at: string;
+};
+
 export type RenameDownloadResult = {
   from_path?: string;
   to_path?: string;
   skipped?: boolean;
   message?: string;
+  /** 非空表示未找到任务原文件，需选择其中一个后重试 */
+  candidates?: MediaFile[];
+};
+
+export type ProblemDownload = {
+  item_id: number;
+  subscription_id: number;
+  subscription_name: string;
+  title: string;
+  status: 'failed' | 'lost' | 'cancelled';
+  error?: string;
+  /** 下一次自动重试时间；为空表示不会再自动重试 */
+  next_retry_at?: string;
+  occurred_at: string;
 };
 
 export type AIConfig = {

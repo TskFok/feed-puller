@@ -1674,6 +1674,73 @@ td.subscription-actions--single-row {
   color: var(--glass-text);
 }
 
+.rename-picker-modal {
+  max-width: 640px;
+}
+
+.rename-picker-list {
+  display: grid;
+  gap: 8px;
+  max-height: min(50vh, 420px);
+  margin-bottom: 18px;
+  overflow-y: auto;
+}
+
+.rename-picker-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border-soft);
+  border-radius: var(--glass-radius);
+  cursor: pointer;
+}
+
+.rename-picker-option input {
+  width: auto;
+  margin: 0;
+}
+
+.rename-picker-name {
+  overflow-wrap: anywhere;
+}
+
+.rename-picker-meta {
+  grid-column: 2;
+  font-size: 12px;
+}
+
+.problem-col-subscription {
+  width: 6.5rem;
+}
+
+.problem-col-status {
+  width: 8.5rem;
+}
+
+.problem-col-time {
+  width: 7.5rem;
+}
+
+.problem-col-actions {
+  width: 11.5rem;
+}
+
+.problem-retry {
+  font-size: 12px;
+}
+
+.problem-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.problem-actions button {
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
 @media (max-width: 900px) {
   .app-shell,
   .app-shell--sidebar-collapsed {

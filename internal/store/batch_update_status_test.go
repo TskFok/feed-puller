@@ -27,7 +27,7 @@ func TestBatchUpdateItemDownloadStatus_PendingAndSubmitted(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM feed_items WHERE id = ?`)).
 		WithArgs(int64(1)).
 		WillReturnRows(sqlmock.NewRows(itemCols).AddRow(1, 5, "", "A", "", "http://d/a.mp4", "k1", nil, "submitted", now, now))
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE feed_items SET download_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE feed_items SET download_status = ?, download_failures = 0, next_retry_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)).
 		WithArgs("pending", int64(1)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM feed_items WHERE id = ?`)).
@@ -45,7 +45,7 @@ func TestBatchUpdateItemDownloadStatus_PendingAndSubmitted(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM feed_items WHERE id = ?`)).
 		WithArgs(int64(2)).
 		WillReturnRows(sqlmock.NewRows(itemCols).AddRow(2, 5, "", "B", "", "", "k2", nil, "pending", now, now))
-	mock.ExpectExec(regexp.QuoteMeta(`UPDATE feed_items SET download_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)).
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE feed_items SET download_status = ?, download_failures = 0, next_retry_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)).
 		WithArgs("skipped", int64(2)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM feed_items WHERE id = ?`)).

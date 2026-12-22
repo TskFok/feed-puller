@@ -11,6 +11,8 @@
 - 全局 HTTP/HTTPS 代理只用于获取 RSS 内容，不用于 aria2 RPC，也不参与实际下载。
 - 解析 RSS/Atom 标准字段，优先使用 `enclosure`，也支持条目链接、magnet、torrent URL。
 - 条目按 `guid`、规范化链接、下载 URL 去重；已触发下载的条目不会重复进入队列。
+- 下载失败后按 5 分钟、30 分钟、2 小时自动重试，用尽后停止并发送一次飞书通知；aria2 连不上或密钥错误时暂停提交，不计入失败次数。
+- 「下载异常」页集中展示失败、丢失（aria2 已无记录且无法核实文件完整）和已取消（在 aria2 中被移除）的条目，可重新提交或忽略。
 
 ## 环境变量
 
@@ -148,6 +150,8 @@ docker build -t feed-puller:local .
 - `GET /api/items`
 - `POST /api/items/{id}/download` — 将单条条目提交给 aria2（等同于队列中的单条处理）。
 - `GET /api/downloads`
+- `GET /api/downloads/problems` — 分页返回失败、丢失、已取消的条目及下次自动重试时间。
+- `POST /api/downloads/{id}/rename` — 重命名已完成的下载；找不到原文件时返回 `candidates`，可带 `{ "file_path": "..." }` 指定其中一个重试。
 - `POST /api/downloads/aria2-hook` — aria2 钩子上报回调，**无 session**，鉴权使用 `Authorization: Bearer ${ARIA2_HOOK_SECRET}`。
 - `GET/PUT /api/settings/proxy`
 - `GET /api/settings/opensubtitles` — OpenSubtitles 用户名、密码、API Key、下载目录
@@ -159,7 +163,7 @@ docker build -t feed-puller:local .
 
 ## aria2 钩子接入（可选，强烈推荐）
 
-默认 scheduler 每分钟轮询 `aria2.tellStatus`，存在最多 60 秒延迟，且 aria2 重启 / 清理 `max-download-result` 后 GID 丢失时只能在「下载完成」页推迟显示。开启钩子后改为 aria2 主动 push，**秒级**进入「下载完成」列表，并能用钩子传入的真实文件路径直接做 AI 重命名。
+默认 scheduler 每分钟轮询 `aria2.tellStatus`，存在最多 60 秒延迟；aria2 重启 / 清理 `max-download-result` 后 GID 丢失时，需核实文件存在、大小一致且没有 `.aria2` 控制文件才算完成，否则进入「下载异常」页（feed-puller 必须能访问下载目录）。开启钩子后改为 aria2 主动 push，**秒级**进入「下载完成」列表，并能用钩子传入的真实文件路径直接做 AI 重命名。
 
 步骤：
 

@@ -78,6 +78,12 @@ func main() {
 		AppSecret: cfg.FeishuAppSecret,
 	})
 	service.SetFeishuBot(feishuBot)
+	if recovered, err := repo.RecoverInterruptedSubmissions(ctx); err != nil {
+		log.Error("恢复中断的下载提交失败", "error", err)
+		os.Exit(1)
+	} else if recovered > 0 {
+		log.Info("已恢复中断的下载提交", "items", recovered)
+	}
 	scheduler := app.NewScheduler(repo, service, log)
 	go scheduler.Run(ctx)
 

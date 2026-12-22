@@ -2,9 +2,16 @@ package rename
 
 import (
 	"fmt"
-	"os"
+	"io/fs"
 	"path/filepath"
+	"sort"
 	"strings"
+	"time"
+)
+
+const (
+	maxMediaFileDepth = 3
+	maxMediaFiles     = 200
 )
 
 var mediaExtensions = map[string]struct{}{
@@ -12,45 +19,60 @@ var mediaExtensions = map[string]struct{}{
 	".mov": {}, ".m4v": {}, ".ts": {}, ".webm": {},
 }
 
-// FindLargestMediaFileInDir 在目录中查找体积最大的媒体文件（跳过 [METADATA] 与隐藏文件）。
-func FindLargestMediaFileInDir(dir string) (string, error) {
+// MediaFile 表示下载目录中的一个媒体文件。
+type MediaFile struct {
+	Path       string    `json:"path"`
+	Name       string    `json:"name"`
+	Size       int64     `json:"size"`
+	ModifiedAt time.Time `json:"modified_at"`
+}
+
+// ListMediaFiles 列出目录及浅层子目录中的媒体文件，最近修改的在前（跳过 [METADATA] 与隐藏文件）。
+func ListMediaFiles(dir string) ([]MediaFile, error) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
-		return "", fmt.Errorf("下载目录为空")
+		return nil, fmt.Errorf("下载目录为空")
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return "", fmt.Errorf("读取下载目录失败: %w", err)
-	}
-	var bestPath string
-	var bestSize int64
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
+	dir = filepath.Clean(dir)
+	files := make([]MediaFile, 0)
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			if path == dir {
+				return err
+			}
+			// 无权限的子目录不影响其余文件。
+			return nil
+		}
+		if path == dir {
+			return nil
 		}
 		name := entry.Name()
-		if strings.HasPrefix(name, ".") {
-			continue
+		if entry.IsDir() {
+			rel, relErr := filepath.Rel(dir, path)
+			if relErr != nil || strings.HasPrefix(name, ".") || strings.Count(rel, string(filepath.Separator))+1 >= maxMediaFileDepth {
+				return fs.SkipDir
+			}
+			return nil
 		}
-		full := filepath.Join(dir, name)
-		if strings.HasPrefix(filepath.Base(name), "[METADATA]") {
-			continue
+		if !entry.Type().IsRegular() || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "[METADATA]") {
+			return nil
 		}
-		ext := strings.ToLower(filepath.Ext(name))
-		if _, ok := mediaExtensions[ext]; !ok {
-			continue
+		if _, ok := mediaExtensions[strings.ToLower(filepath.Ext(name))]; !ok {
+			return nil
 		}
 		info, err := entry.Info()
 		if err != nil {
-			continue
+			return nil
 		}
-		if info.Size() >= bestSize {
-			bestSize = info.Size()
-			bestPath = full
-		}
+		files = append(files, MediaFile{Path: path, Name: name, Size: info.Size(), ModifiedAt: info.ModTime().UTC()})
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("读取下载目录失败: %w", err)
 	}
-	if bestPath == "" {
-		return "", fmt.Errorf("目录中未找到可重命名的媒体文件: %s", dir)
+	sort.Slice(files, func(i, j int) bool { return files[i].ModifiedAt.After(files[j].ModifiedAt) })
+	if len(files) > maxMediaFiles {
+		files = files[:maxMediaFiles]
 	}
-	return bestPath, nil
+	return files, nil
 }

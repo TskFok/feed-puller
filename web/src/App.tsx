@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Download,
   Eye,
@@ -34,6 +35,8 @@ import { useFeishuQR } from './feishu-qr';
 import { fetchPreviewAction, isFetchPreviewSelectionLocked, useActionLoading } from './useActionLoading';
 import { ProwlarrSearchView } from './ProwlarrSearchView';
 import { SubtitlesView } from './SubtitlesView';
+import { ProblemDownloadsView } from './ProblemDownloadsView';
+import { RenameFilePickerModal } from './RenameFilePickerModal';
 import { AnimatedModal } from './AnimatedModal';
 import { FeishuLoginSetupGuide, FeishuSetupBanner, feishuSetupIncomplete } from './FeishuLoginSetupGuide';
 import { ThemePicker } from './ThemePicker';
@@ -55,6 +58,7 @@ import type {
   AIConfig,
   CompletedDownload,
   FeedItem,
+  MediaFile,
   PolledFeedItem,
   PollSchedulePreviewInput,
   Subscription,
@@ -66,9 +70,9 @@ import type {
   RenameHistory
 } from './types';
 
-type Tab = 'subscriptions' | 'prowlarr' | 'subtitles' | 'active' | 'completed' | 'notify-history' | 'rename-history' | 'ai-config' | 'settings';
+type Tab = 'subscriptions' | 'prowlarr' | 'subtitles' | 'active' | 'completed' | 'problems' | 'notify-history' | 'rename-history' | 'ai-config' | 'settings';
 
-const APP_TABS: Tab[] = ['subscriptions', 'prowlarr', 'subtitles', 'active', 'completed', 'notify-history', 'rename-history', 'ai-config', 'settings'];
+const APP_TABS: Tab[] = ['subscriptions', 'prowlarr', 'subtitles', 'active', 'completed', 'problems', 'notify-history', 'rename-history', 'ai-config', 'settings'];
 
 function tabFromHash(hash: string): Tab {
   const id = hash.replace(/^#/, '').trim();
@@ -357,6 +361,7 @@ function Shell({ user, setUser }: { user: User; setUser: (user: User | null) => 
           <NavButton tab="subtitles" active={tab} setTab={selectTab} icon={<Subtitles size={18} />} label="字幕" />
           <NavButton tab="active" active={tab} setTab={selectTab} icon={<Loader2 size={18} />} label="下载中" />
           <NavButton tab="completed" active={tab} setTab={selectTab} icon={<CheckCircle2 size={18} />} label="下载完成" />
+          <NavButton tab="problems" active={tab} setTab={selectTab} icon={<AlertTriangle size={18} />} label="下载异常" />
           <NavButton tab="notify-history" active={tab} setTab={selectTab} icon={<Bell size={18} />} label="通知历史" />
           <NavButton tab="rename-history" active={tab} setTab={selectTab} icon={<Sparkles size={18} />} label="重命名记录" />
           <NavButton tab="ai-config" active={tab} setTab={selectTab} icon={<Bot size={18} />} label="AI 配置" />
@@ -380,6 +385,7 @@ function Shell({ user, setUser }: { user: User; setUser: (user: User | null) => 
           {tab === 'subtitles' && <SubtitlesView onGoSettings={() => selectTab('settings')} />}
           {tab === 'active' && <ActiveDownloadsView />}
           {tab === 'completed' && <CompletedDownloadsView />}
+          {tab === 'problems' && <ProblemDownloadsView />}
           {tab === 'notify-history' && <NotifyHistoryView />}
           {tab === 'rename-history' && <RenameHistoryView />}
           {tab === 'ai-config' && <AIConfigView />}
@@ -988,7 +994,7 @@ function feedItemDownloadButtonLabel(status: string): string {
   return '重新下载';
 }
 
-type FetchPreviewStatusFilter = 'all' | 'preview' | 'pending' | 'submitted' | 'failed' | 'submitting' | 'completed' | 'no-download';
+type FetchPreviewStatusFilter = 'all' | 'preview' | 'pending' | 'submitted' | 'failed' | 'lost' | 'cancelled' | 'submitting' | 'completed' | 'no-download';
 
 const FETCH_PREVIEW_STATUS_FILTER_OPTIONS: { value: FetchPreviewStatusFilter; label: string }[] = [
   { value: 'all', label: '全部' },
@@ -996,6 +1002,8 @@ const FETCH_PREVIEW_STATUS_FILTER_OPTIONS: { value: FetchPreviewStatusFilter; la
   { value: 'pending', label: '未处理' },
   { value: 'submitted', label: '已处理' },
   { value: 'failed', label: '失败' },
+  { value: 'lost', label: '丢失' },
+  { value: 'cancelled', label: '已取消' },
   { value: 'submitting', label: '提交中' },
   { value: 'completed', label: '已完成' },
   { value: 'no-download', label: '无可下载' }
@@ -1007,6 +1015,8 @@ function fetchPreviewStatusKey(row: PolledFeedItem): Exclude<FetchPreviewStatusF
   if (row.download_status === 'preview') return 'preview';
   if (row.download_status === 'pending') return 'pending';
   if (row.download_status === 'failed') return 'failed';
+  if (row.download_status === 'lost') return 'lost';
+  if (row.download_status === 'cancelled') return 'cancelled';
   if (row.download_status === 'submitting') return 'submitting';
   if (row.download_status === 'completed') return 'completed';
   return 'submitted';
@@ -1501,6 +1511,7 @@ function CompletedDownloadsView() {
   const { showToast } = useToast();
   const [renameBusyId, setRenameBusyId] = useState<number | null>(null);
   const [renameHint, setRenameHint] = useState('');
+  const [picker, setPicker] = useState<{ row: CompletedDownload; files: MediaFile[] } | null>(null);
   const loadErrorToastedRef = useRef(false);
   const listEmptyRef = useRef(true);
   const loadCompleted = useCallback(
@@ -1528,11 +1539,16 @@ function CompletedDownloadsView() {
     return () => window.clearInterval(timer);
   }, [reload]);
 
-  async function retryRename(row: CompletedDownload) {
+  async function retryRename(row: CompletedDownload, filePath?: string) {
     setRenameBusyId(row.id);
     setRenameHint('');
     try {
-      const result = await api.retryCompletedDownloadRename(row.id);
+      const result = await api.retryCompletedDownloadRename(row.id, filePath);
+      if (result.candidates?.length) {
+        setPicker({ row, files: result.candidates });
+        return;
+      }
+      setPicker(null);
       setRenameHint(result.message || (result.skipped ? '无需重命名' : '重命名成功'));
       void reload();
     } catch (err) {
@@ -1549,6 +1565,15 @@ function CompletedDownloadsView() {
         description="aria2 任务完成后会自动出现在此列表；可手动重试刮削重命名。"
       />
       {renameHint && <p className="muted">{renameHint}</p>}
+      {picker && (
+        <RenameFilePickerModal
+          title={picker.row.title || picker.row.url}
+          files={picker.files}
+          saving={renameBusyId === picker.row.id}
+          onClose={() => setPicker(null)}
+          onConfirm={(path) => void retryRename(picker.row, path)}
+        />
+      )}
       {loading && rows.length === 0 ? (
         <p className="muted">正在加载…</p>
       ) : (

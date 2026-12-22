@@ -103,6 +103,12 @@ func TestAria2Hook_AcceptsXHookSecretHeader(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "item_id", "subscription_id", "url", "dir", "status", "aria2_gid", "error", "final_path", "created_at", "updated_at",
 		}).AddRow(1, 10, 2, "https://example.test/a.mp4", "/data", "submitted", "gid-h-1", "", "", now, now))
+	mock.ExpectQuery(regexp.QuoteMeta(`FROM download_tasks WHERE id = ?`)).
+		WithArgs(int64(1)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "item_id", "subscription_id", "url", "dir", "status", "aria2_gid", "error", "final_path", "created_at", "updated_at",
+		}).AddRow(1, 10, 2, "https://example.test/a.mp4", "/data", "submitted", "gid-h-1", "", "", now, now))
+
 	mock.ExpectQuery(regexp.QuoteMeta(`FROM subscriptions WHERE id = ?`)).
 		WithArgs(int64(2)).
 		WillReturnRows(sqlmock.NewRows([]string{

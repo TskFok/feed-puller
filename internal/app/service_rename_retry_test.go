@@ -75,7 +75,7 @@ func TestRetryCompletedDownloadRename_AllowsDisabledAIRename(t *testing.T) {
 		WithArgs(store.RenameRetryStatusSucceeded, int64(9), store.RenameRetryStatusPending).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
-	result, err := svc.RetryCompletedDownloadRename(context.Background(), 9)
+	result, err := svc.RetryCompletedDownloadRename(context.Background(), 9, from)
 	if err != nil {
 		t.Fatalf("RetryCompletedDownloadRename: %v", err)
 	}
@@ -155,7 +155,7 @@ func TestRetryCompletedDownloadRename_PrefersStoredFinalPath(t *testing.T) {
 		WithArgs(store.RenameRetryStatusSucceeded, int64(11), store.RenameRetryStatusPending).
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
-	result, err := svc.RetryCompletedDownloadRename(context.Background(), 11)
+	result, err := svc.RetryCompletedDownloadRename(context.Background(), 11, "")
 	if err != nil {
 		t.Fatalf("RetryCompletedDownloadRename: %v", err)
 	}
@@ -167,6 +167,103 @@ func TestRetryCompletedDownloadRename_PrefersStoredFinalPath(t *testing.T) {
 	}
 	if _, err := os.Stat(otherFile); err != nil {
 		t.Fatalf("other task file should remain: %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newRenameTestService(t *testing.T) (*Service, sqlmock.Sqlmock) {
+	t.Helper()
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return NewService(store.New(db), downloader.NewAria2Client("", ""), slog.New(slog.NewTextHandler(os.Stderr, nil))), mock
+}
+
+func TestRetryCompletedDownloadRename_ReturnsCandidatesInsteadOfGuessing(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(dir, "其他番剧 05.mkv")
+	if err := os.WriteFile(other, []byte("other"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc, mock := newRenameTestService(t)
+	now := time.Now().UTC()
+	expectDownloadTaskQuery(mock, 9, 90, 2, dir, now)
+	expectSubscriptionQuery(mock, 2, dir, true, now)
+	expectFeedItemQuery(mock, 90, 2, "第2话", now)
+
+	result, err := svc.RetryCompletedDownloadRename(context.Background(), 9, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Candidates) != 1 || result.Candidates[0].Path != other || result.ToPath != "" {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("其他任务的文件不应被改名: %v", err)
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRetryCompletedDownloadRename_RejectsFileOutsideDownloadDir(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside.mkv")
+	if err := os.WriteFile(outside, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{outside, filepath.Join(dir, "..", filepath.Base(filepath.Dir(outside)), "outside.mkv"), dir + "/../outside.mkv"} {
+		svc, mock := newRenameTestService(t)
+		now := time.Now().UTC()
+		expectDownloadTaskQuery(mock, 9, 90, 2, dir, now)
+		expectSubscriptionQuery(mock, 2, dir, true, now)
+		expectFeedItemQuery(mock, 90, 2, "第2话", now)
+		if _, err := svc.RetryCompletedDownloadRename(context.Background(), 9, path); err == nil {
+			t.Fatalf("应拒绝下载目录以外的文件 %q", path)
+		}
+	}
+}
+
+// Prowlarr 电影手动重命名应走影片逻辑，即使自动重命名关闭，也不应调用番剧 AI 识别。
+func TestRetryCompletedDownloadRename_ProwlarrMovie(t *testing.T) {
+	dir := t.TempDir()
+	from := filepath.Join(dir, "Some.Movie.1080p.mkv")
+	if err := os.WriteFile(from, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc, mock := newRenameTestService(t)
+	now := time.Now().UTC()
+	expectDownloadTaskQuery(mock, 9, 90, 2, dir, now)
+	mock.ExpectQuery(regexp.QuoteMeta(`FROM subscriptions WHERE id = ?`)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "name", "feed_url", "enabled", "poll_interval_minutes", "poll_cron", "poll_cron_timezone",
+			"download_dir", "include_keywords", "exclude_keywords", "use_proxy", "rss_parser",
+			"ai_rename_enabled", "ai_rename_season", "ai_rename_episode_offset",
+			"last_fetched_at", "last_error", "sort_order", "created_at", "updated_at",
+		}).AddRow(2, "Prowlarr", "prowlarr://movies", false, 1440, "", "UTC", dir, "", "", false, "generic", false, 1, 0, nil, "", 0, now, now))
+	mock.ExpectQuery(regexp.QuoteMeta(`FROM feed_items WHERE id = ?`)).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "subscription_id", "guid", "title", "link", "download_url", "dedupe_key", "published_at", "download_status", "created_at", "updated_at",
+		}).AddRow(90, 2, "", "Some Movie", store.EncodeProwlarrItemMeta(store.ProwlarrItemMeta{MediaType: store.ProwlarrMediaMovie}), "magnet:?x", "k", nil, "completed", now, now))
+	expectProwlarrSettings(mock, map[string]string{
+		"prowlarr_url":                  "http://127.0.0.1:9696",
+		"prowlarr_api_key":              "secret",
+		"prowlarr_download_dir":         dir,
+		"prowlarr_movie_rename_enabled": "false",
+	})
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE download_tasks SET final_path = ?`)).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec(regexp.QuoteMeta(`UPDATE rename_retries`)).WillReturnResult(sqlmock.NewResult(0, 0))
+
+	result, err := svc.RetryCompletedDownloadRename(context.Background(), 9, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "Some Movie.mkv"); result.ToPath != want {
+		t.Fatalf("to = %q, want %q", result.ToPath, want)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

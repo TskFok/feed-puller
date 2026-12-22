@@ -9,6 +9,10 @@ const (
 	StatusFailed     DownloadStatus = "failed"
 	StatusSkipped    DownloadStatus = "skipped"
 	StatusCompleted  DownloadStatus = "completed"
+	// StatusLost 表示 aria2 已无任务记录，且无法确认文件已下载完成。
+	StatusLost DownloadStatus = "lost"
+	// StatusCancelled 表示任务在 aria2 中被移除。
+	StatusCancelled DownloadStatus = "cancelled"
 )
 
 type FeedItem struct {

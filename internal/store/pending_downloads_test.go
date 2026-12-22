@@ -8,7 +8,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
-func TestPendingDownloads_IncludesPreviewStatus(t *testing.T) {
+func TestPendingDownloads_NewItemsFirstThenDueRetries(t *testing.T) {
 	t.Parallel()
 	db, mock, err := sqlmock.New()
 	if err != nil {
@@ -16,25 +16,19 @@ func TestPendingDownloads_IncludesPreviewStatus(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	query := `
-		SELECT i.id, i.subscription_id, i.download_url, sub.download_dir
-		FROM feed_items i
-		JOIN subscriptions sub ON sub.id = i.subscription_id
-		WHERE i.download_status IN ('pending', 'preview', 'failed') AND i.download_url IS NOT NULL AND i.download_url <> ''
-		ORDER BY i.id ASC LIMIT ?
-	`
-	mock.ExpectQuery(regexp.QuoteMeta(query)).
-		WithArgs(50).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "subscription_id", "url", "dir"}).
-			AddRow(int64(1), int64(9), "http://d/a.mp4", "/downloads"))
+	mock.ExpectQuery(`(?s)`+regexp.QuoteMeta(`i.download_status IN ('pending', 'preview')`)+`.*`+
+		regexp.QuoteMeta(`i.download_status = 'failed' AND (i.download_failures = 0 OR i.next_retry_at <= ?)`)+`.*`+
+		regexp.QuoteMeta(`ORDER BY i.download_status = 'failed' ASC, i.id ASC LIMIT ?`)).
+		WithArgs(sqlmock.AnyArg(), 50).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "subscription_id", "url", "dir", "status"}).
+			AddRow(int64(1), int64(9), "http://d/a.mp4", "/downloads", "preview"))
 
-	s := New(db)
-	got, err := s.PendingDownloads(context.Background(), 50)
+	got, err := New(db).PendingDownloads(context.Background(), 50)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].ItemID != 1 {
-		t.Fatalf("expected preview/pending items included, got %+v", got)
+	if len(got) != 1 || got[0].ItemID != 1 || got[0].Status != "preview" {
+		t.Fatalf("unexpected pending items: %+v", got)
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

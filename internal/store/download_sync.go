@@ -50,7 +50,7 @@ func (s *Store) ListActiveDownloadsPage(ctx context.Context, page, pageSize int)
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT dt.id, dt.item_id, dt.subscription_id, sub.name, COALESCE(i.title, ''), dt.url, dt.dir,
-			COALESCE(dt.aria2_gid, ''), dt.updated_at
+			COALESCE(dt.aria2_gid, ''), dt.updated_at, COALESCE(i.link, '')
 		FROM download_tasks dt
 		JOIN feed_items i ON i.id = dt.item_id
 		JOIN subscriptions sub ON sub.id = dt.subscription_id
@@ -65,7 +65,7 @@ func (s *Store) ListActiveDownloadsPage(ctx context.Context, page, pageSize int)
 	out := make([]ActiveDownload, 0)
 	for rows.Next() {
 		var row ActiveDownload
-		if err := rows.Scan(&row.ID, &row.ItemID, &row.SubscriptionID, &row.SubscriptionName, &row.Title, &row.URL, &row.Dir, &row.Aria2GID, &row.SubmittedAt); err != nil {
+		if err := rows.Scan(&row.ID, &row.ItemID, &row.SubscriptionID, &row.SubscriptionName, &row.Title, &row.URL, &row.Dir, &row.Aria2GID, &row.SubmittedAt, &row.ItemLink); err != nil {
 			return nil, 0, err
 		}
 		out = append(out, row)

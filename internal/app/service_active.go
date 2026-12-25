@@ -25,6 +25,7 @@ type ActiveDownloadWithProgress struct {
 	DownloadSpeed    int64    `json:"download_speed"`
 	ProgressPercent  *float64 `json:"progress_percent,omitempty"`
 	StatusError      string   `json:"status_error,omitempty"`
+	PosterURL        string   `json:"poster_url,omitempty"`
 }
 
 // ListActiveDownloadsWithProgress 返回进行中的下载任务及 aria2 进度；查询前会先同步一次 aria2 状态。
@@ -35,8 +36,9 @@ func (s *Service) ListActiveDownloadsWithProgress(ctx context.Context, page, pag
 	if err != nil {
 		return nil, 0, err
 	}
+	posters := s.activeDownloadPosters(ctx, rows)
 	out := make([]ActiveDownloadWithProgress, 0, len(rows))
-	for _, row := range rows {
+	for i, row := range rows {
 		item := ActiveDownloadWithProgress{
 			ID:               row.ID,
 			ItemID:           row.ItemID,
@@ -47,6 +49,7 @@ func (s *Service) ListActiveDownloadsWithProgress(ctx context.Context, page, pag
 			Dir:              row.Dir,
 			Aria2GID:         row.Aria2GID,
 			SubmittedAt:      row.SubmittedAt.UTC().Format("2006-01-02T15:04:05Z"),
+			PosterURL:        posters[i],
 		}
 		if strings.TrimSpace(row.Aria2GID) == "" {
 			out = append(out, item)

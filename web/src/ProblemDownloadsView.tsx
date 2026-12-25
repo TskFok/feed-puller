@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CoverArt, downloadCoverSeed } from './CoverArt';
+import { Cover, downloadCoverSeed } from './CoverArt';
 import { PaginationBar } from './ListPagination';
 import { useToast } from './Toast';
 import { TruncatedText } from './TruncatedText';
@@ -75,7 +75,7 @@ export function ProblemDownloadsView({ onTotalChange }: { onTotalChange?: (total
               return (
                 <li key={row.item_id} className="download-card download-card--problem">
                   <span className="cover">
-                    <CoverArt seed={downloadCoverSeed(row, isProwlarrDownload(row))} />
+                    <Cover seed={downloadCoverSeed(row, isProwlarrDownload(row))} poster={row.poster_url} />
                   </span>
                   <div className="download-card-copy">
                     <h2>

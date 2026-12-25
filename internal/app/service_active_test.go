@@ -55,8 +55,11 @@ func TestListActiveDownloadsWithProgress(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	mock.ExpectQuery(regexp.QuoteMeta(`WHERE dt.status = 'submitted'`)).
 		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "item_id", "subscription_id", "subscription_name", "title", "url", "dir", "aria2_gid", "submitted_at",
-		}).AddRow(5, 10, 2, "动漫", "测试", "https://example.test/a.mp4", "/data", "gid-5", now))
+			"id", "item_id", "subscription_id", "subscription_name", "title", "url", "dir", "aria2_gid", "submitted_at", "link",
+		}).AddRow(5, 10, 2, "动漫", "测试", "https://example.test/a.mp4", "/data", "gid-5", now, ""))
+	poster := subscriptionPosterSubject(2, "动漫")
+	mock.ExpectQuery(regexp.QuoteMeta(`FROM posters`)).WithArgs(poster.key).
+		WillReturnRows(sqlmock.NewRows(posterStateColumns).AddRow(poster.key, true, now))
 
 	rows, total, err := svc.ListActiveDownloadsWithProgress(context.Background(), 1, 30)
 	if err != nil {
@@ -67,6 +70,9 @@ func TestListActiveDownloadsWithProgress(t *testing.T) {
 	}
 	if rows[0].Aria2Status != "active" || rows[0].CompletedLength != 250 {
 		t.Fatalf("progress = %+v", rows[0])
+	}
+	if rows[0].PosterURL != poster.url() {
+		t.Fatalf("poster_url = %q", rows[0].PosterURL)
 	}
 	if rows[0].ProgressPercent == nil || *rows[0].ProgressPercent != 25 {
 		t.Fatalf("percent = %v", rows[0].ProgressPercent)

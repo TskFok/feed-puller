@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CoverArt, downloadCoverSeed } from './CoverArt';
+import { Cover, downloadCoverSeed } from './CoverArt';
 import { DownloadProgressBar, downloadedLabel, remainingLabel } from './DownloadProgress';
 import { PaginationBar } from './ListPagination';
 import { RenameFilePickerModal } from './RenameFilePickerModal';
@@ -78,7 +78,7 @@ function ActiveDownloadCard({ row }: { row: ActiveDownload }) {
   return (
     <li className="download-card">
       <span className="cover">
-        <CoverArt seed={downloadCoverSeed(row, manual)} />
+        <Cover seed={downloadCoverSeed(row, manual)} poster={row.poster_url} />
       </span>
       <div className="download-card-copy">
         <h2>

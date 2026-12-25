@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, Copy, Download, RefreshCw, SquarePen, Trash2 } from 'lucide-react';
-import { CoverArt } from './CoverArt';
+import { Cover } from './CoverArt';
 import { DeleteSubscriptionConfirmModal } from './DeleteSubscriptionModal';
 import { DownloadProgressBar, remainingLabel } from './DownloadProgress';
 import { PaginationBar } from './ListPagination';
@@ -248,7 +248,7 @@ export function SubscriptionDetailView({
       <div className="detail">
         <aside className="detail-side">
           <span className={sub.enabled ? 'cover' : 'cover cover--disabled'}>
-            <CoverArt seed={sub.id} />
+            <Cover seed={sub.id} poster={sub.poster_url} />
           </span>
           <SubscriptionConfig sub={sub} />
         </aside>

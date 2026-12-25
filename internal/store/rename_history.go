@@ -91,3 +91,35 @@ func (s *Store) ListRenameHistoryPage(ctx context.Context, page, pageSize int) (
 	}
 	return out, total, nil
 }
+
+// ListRenamedOriginals 返回指定目录下已成功重命名的文件，键为当前路径，值为首次改名前的路径。
+// 调整集数后路径会被其他文件复用，因此必须按时间顺序重放，不能沿路径逐级回溯。
+func (s *Store) ListRenamedOriginals(ctx context.Context, dir string) (map[string]string, error) {
+	prefix := strings.TrimRight(strings.TrimSpace(dir), "/") + "/"
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT original_path, renamed_path FROM rename_history
+		WHERE status = ? AND LEFT(renamed_path, CHAR_LENGTH(?)) = ?
+		ORDER BY id
+	`, RenameHistoryStatusSuccess, prefix, prefix)
+	if err != nil {
+		return nil, fmt.Errorf("查询合集重命名历史失败: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]string)
+	for rows.Next() {
+		var original, renamed string
+		if err := rows.Scan(&original, &renamed); err != nil {
+			return nil, fmt.Errorf("扫描合集重命名历史失败: %w", err)
+		}
+		if original == renamed {
+			continue
+		}
+		first, ok := out[original]
+		if !ok {
+			first = original
+		}
+		delete(out, original)
+		out[renamed] = first
+	}
+	return out, rows.Err()
+}

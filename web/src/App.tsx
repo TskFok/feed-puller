@@ -1229,7 +1229,7 @@ function SettingsView({
             />
           </label>
           <label>
-            TMDB API Key（用于电影/剧集重命名）
+            TMDB API Key（用于封面海报与电影/剧集重命名）
             <input value={prowlarrTMDBKey} onChange={(event) => setProwlarrTMDBKey(event.target.value)} placeholder="可选，建议填写" />
           </label>
           <label className="checkbox-row">

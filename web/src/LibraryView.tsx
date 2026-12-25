@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ChevronRight, Plus, RefreshCw } from 'lucide-react';
-import { CoverArt, downloadCoverSeed } from './CoverArt';
+import { Cover, downloadCoverSeed } from './CoverArt';
 import { DownloadProgressBar, downloadedLabel, remainingLabel } from './DownloadProgress';
 import { PaginationBar } from './ListPagination';
 import { usePullPreview } from './PullPreview';
@@ -55,7 +55,7 @@ function NowDownloading({ overview }: { overview: DownloadOverview }) {
   return (
     <section className="hero" aria-label="正在下载">
       <div className="hero-lead">
-        <CoverArt seed={downloadCoverSeed(lead, isProwlarrDownload(lead))} />
+        <Cover seed={downloadCoverSeed(lead, isProwlarrDownload(lead))} poster={lead.poster_url} />
         <div className="hero-copy">
           <h2 title={heading.name}>{heading.name}</h2>
           <p>{heading.episode ? `${heading.episode}正在下载` : '正在下载'}</p>
@@ -78,7 +78,7 @@ function NowDownloading({ overview }: { overview: DownloadOverview }) {
           return (
             <a key={row.id} className="queue-item" href={downloadHref(row)}>
               <span className="cover">
-                <CoverArt seed={downloadCoverSeed(row, isProwlarrDownload(row))} />
+                <Cover seed={downloadCoverSeed(row, isProwlarrDownload(row))} poster={row.poster_url} />
               </span>
               <TruncatedText>{`${item.name} ${item.episode}`.trim()}</TruncatedText>
               <span className="muted">{remainingLabel(row)}</span>
@@ -248,7 +248,7 @@ export function LibraryView({
                 >
                   <a className="cover-card-link" href={subscriptionHref(sub.id)} draggable={false} aria-label={`查看 ${sub.name}`}>
                     <span className="cover">
-                      <CoverArt seed={sub.id} />
+                      <Cover seed={sub.id} poster={sub.poster_url} />
                     </span>
                   </a>
                   {pin && <span className={pin.bad ? 'cover-pin cover-pin--bad' : 'cover-pin'}>{pin.text}</span>}

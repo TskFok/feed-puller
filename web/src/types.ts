@@ -103,6 +103,8 @@ export type Subscription = {
   sort_order?: number;
   /** 条目数量汇总，仅列表接口返回 */
   item_stats?: { total: number; waiting: number; problem: number };
+  /** TMDB 海报地址；没有海报时为空，改用生成封面 */
+  poster_url?: string;
 };
 
 /** 推算下次拉取时间时提交的调度草稿（不含订阅名称等） */
@@ -179,6 +181,8 @@ export type ActiveDownload = {
   download_speed: number;
   progress_percent?: number | null;
   status_error?: string;
+  /** TMDB 海报地址；没有海报时为空，改用生成封面 */
+  poster_url?: string;
 };
 
 export type CompletedDownload = {
@@ -220,6 +224,8 @@ export type ProblemDownload = {
   /** 下一次自动重试时间；为空表示不会再自动重试 */
   next_retry_at?: string;
   occurred_at: string;
+  /** TMDB 海报地址；没有海报时为空，改用生成封面 */
+  poster_url?: string;
 };
 
 export type AIConfig = {

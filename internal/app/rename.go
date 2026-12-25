@@ -19,28 +19,29 @@ var (
 )
 
 // resolveDownloadFinalPath 在下载完成时执行可选重命名，返回应持久化的最终文件路径。
-func (s *Service) resolveDownloadFinalPath(ctx context.Context, sub store.Subscription, item store.Item, filePath string, taskID int64) string {
+func (s *Service) resolveDownloadFinalPath(ctx context.Context, sub store.Subscription, item store.Item, filePath string, task store.DownloadTask) string {
 	filePath = strings.TrimSpace(s.mapDownloadPath(filePath))
 	if filePath == "" {
 		return ""
 	}
 	if store.IsProwlarrInternalSubscription(sub) {
-		return s.resolveProwlarrFinalPath(ctx, sub, item, filePath, taskID)
+		return s.resolveProwlarrFinalPath(ctx, sub, item, filePath, task.ID)
 	}
 	if !sub.AIRenameEnabled {
 		return filePath
 	}
-	from, to, skipped, err := s.renameDownloadFileAt(ctx, sub, item.Title, filePath)
+	result, err := s.renameSubscriptionFiles(ctx, sub, item, task, filePath)
+	from, to := result.FromPath, result.ToPath
 	if err != nil {
 		s.log.Warn("重命名下载文件失败", "subscription_id", sub.ID, "file", filePath, "error", err)
-		s.scheduleRenameRetry(ctx, taskID, from, err.Error())
+		s.scheduleRenameRetry(ctx, task.ID, from, err.Error())
 		if from != "" {
 			return from
 		}
 		return filePath
 	}
-	if skipped {
-		return from
+	if result.Skipped {
+		return to
 	}
 	s.log.Info("下载文件已重命名", "subscription_id", sub.ID, "from", from, "to", to)
 	return to
@@ -56,7 +57,7 @@ func (s *Service) maybeRenameDownloadFile(ctx context.Context, sub store.Subscri
 		s.log.Warn("获取下载文件路径失败，跳过重命名", "subscription_id", sub.ID, "error", err)
 		return
 	}
-	_ = s.resolveDownloadFinalPath(ctx, sub, store.Item{Title: itemTitle}, filePath, 0)
+	_ = s.resolveDownloadFinalPath(ctx, sub, store.Item{Title: itemTitle}, filePath, store.DownloadTask{})
 }
 
 // renameDownloadFileAt 执行刮削重命名，返回原路径、目标路径及是否因已是目标格式而跳过。

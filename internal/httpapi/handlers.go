@@ -84,6 +84,7 @@ func (s *Server) handleSubscriptions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		enrichSubscriptionsNextPoll(subscriptions)
+		s.service.FillSubscriptionPosters(r.Context(), subscriptions)
 		writePaginatedJSON(w, http.StatusOK, subscriptions, total, params.Page, params.PageSize)
 	case http.MethodPost:
 		var input subscriptionInput
@@ -138,6 +139,10 @@ func (s *Server) handleSubscriptionByID(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusOK, map[string]any{"items": payload})
 		return
 	}
+	if tail == "poster" {
+		s.handleSubscriptionPoster(w, r, id)
+		return
+	}
 	if tail != "" {
 		writeError(w, http.StatusNotFound, "接口不存在")
 		return
@@ -150,8 +155,10 @@ func (s *Server) handleSubscriptionByID(w http.ResponseWriter, r *http.Request) 
 			writeError(w, http.StatusNotFound, "订阅不存在")
 			return
 		}
-		enrichSubscriptionNextPoll(&sub)
-		writeJSON(w, http.StatusOK, sub)
+		subs := []store.Subscription{sub}
+		enrichSubscriptionsNextPoll(subs)
+		s.service.FillSubscriptionPosters(r.Context(), subs)
+		writeJSON(w, http.StatusOK, subs[0])
 	case http.MethodPut:
 		var input subscriptionInput
 		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
@@ -252,6 +259,10 @@ func (s *Server) handleItemSubroutes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "条目不存在")
 		return
 	}
+	if len(parts) == 2 && parts[1] == "poster" {
+		s.handleItemPoster(w, r, id)
+		return
+	}
 	if len(parts) >= 2 && parts[1] == "download" {
 		if r.Method != http.MethodPost {
 			methodNotAllowed(w)
@@ -326,6 +337,7 @@ func (s *Server) handleProblemDownloads(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.service.FillProblemDownloadPosters(r.Context(), rows)
 	writePaginatedJSON(w, http.StatusOK, rows, total, params.Page, params.PageSize)
 }
 

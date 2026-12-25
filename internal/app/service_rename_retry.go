@@ -111,7 +111,7 @@ func (s *Service) processRenameRetry(ctx context.Context, retry store.RenameRetr
 		return
 	}
 
-	result, renameErr := s.attemptDownloadRename(ctx, sub, item, filePath, false)
+	result, renameErr := s.attemptDownloadRename(ctx, sub, item, task, filePath, false)
 	if renameErr == nil {
 		if path := strings.TrimSpace(result.ToPath); path != "" {
 			if updateErr := s.store.UpdateDownloadTaskFinalPath(ctx, retry.TaskID, path); updateErr != nil {
@@ -165,7 +165,7 @@ func (s *Service) notifyRenameRetryExhausted(ctx context.Context, sub store.Subs
 }
 
 // attemptDownloadRename 按来源选择重命名方式；manual 表示用户主动触发，不受自动重命名开关限制。
-func (s *Service) attemptDownloadRename(ctx context.Context, sub store.Subscription, item store.Item, filePath string, manual bool) (RenameDownloadResult, error) {
+func (s *Service) attemptDownloadRename(ctx context.Context, sub store.Subscription, item store.Item, task store.DownloadTask, filePath string, manual bool) (RenameDownloadResult, error) {
 	if store.IsProwlarrInternalSubscription(sub) {
 		finalPath, renameErr := s.renameProwlarrAt(ctx, sub, item, filePath, manual)
 		if renameErr != nil {
@@ -179,14 +179,7 @@ func (s *Service) attemptDownloadRename(ctx context.Context, sub store.Subscript
 	if !manual && !sub.AIRenameEnabled {
 		return RenameDownloadResult{}, fmt.Errorf("订阅未启用 AI 重命名")
 	}
-	from, to, skipped, err := s.renameDownloadFileAt(ctx, sub, item.Title, filePath)
-	if err != nil {
-		return RenameDownloadResult{FromPath: from}, err
-	}
-	if skipped {
-		return RenameDownloadResult{FromPath: from, ToPath: to, Skipped: true}, nil
-	}
-	return RenameDownloadResult{FromPath: from, ToPath: to}, nil
+	return s.renameSubscriptionFiles(ctx, sub, item, task, filePath)
 }
 
 func (s *Service) resolveRenameRetryFilePath(ctx context.Context, task store.DownloadTask, storedPath string) (string, error) {
@@ -201,6 +194,8 @@ func (s *Service) resolveRenameRetryFilePath(ctx context.Context, task store.Dow
 // RetryCompletedDownloadRename 对已完成的下载任务重新执行刮削重命名。
 // selectedPath 为用户在候选列表中选择的文件，留空时使用任务记录的文件。
 func (s *Service) RetryCompletedDownloadRename(ctx context.Context, taskID int64, selectedPath string) (RenameDownloadResult, error) {
+	// 用户离开页面不应中断进行到一半的重命名。
+	ctx = context.WithoutCancel(ctx)
 	task, err := s.store.GetDownloadTask(ctx, taskID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -225,6 +220,8 @@ func (s *Service) RetryCompletedDownloadRename(ctx context.Context, taskID int64
 	var filePath string
 	if strings.TrimSpace(selectedPath) != "" {
 		filePath, err = s.validateSelectedFile(task, selectedPath)
+		// 用户只指定了一个文件，清空目录以免连带处理同目录的其他文件。
+		task.Dir = ""
 	} else {
 		filePath, err = s.resolveCompletedDownloadFilePath(ctx, task)
 		if errors.Is(err, errDownloadFileNotLocated) {
@@ -235,7 +232,7 @@ func (s *Service) RetryCompletedDownloadRename(ctx context.Context, taskID int64
 		return RenameDownloadResult{}, err
 	}
 
-	out, err := s.attemptDownloadRename(ctx, sub, item, filePath, true)
+	out, err := s.attemptDownloadRename(ctx, sub, item, task, filePath, true)
 	if err != nil {
 		return RenameDownloadResult{}, err
 	}
@@ -249,7 +246,9 @@ func (s *Service) RetryCompletedDownloadRename(ctx context.Context, taskID int64
 			s.log.Warn("更新下载文件路径失败", "task_id", taskID, "path", path, "error", updateErr)
 		}
 	}
-	if skipped {
+	if out.Message != "" {
+		// 合集已给出统计信息。
+	} else if skipped {
 		out.Message = "文件名已符合刮削格式，无需重命名"
 	} else {
 		out.Message = "重命名成功"

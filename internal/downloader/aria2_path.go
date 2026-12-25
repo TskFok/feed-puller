@@ -73,3 +73,20 @@ func Aria2PrimaryFile(status map[string]any) (path string, size int64, ok bool) 
 	}
 	return path, size, ok
 }
+
+// Aria2SelectedPaths 返回任务中所有选中下载的文件路径，不含元数据占位文件。
+func Aria2SelectedPaths(status map[string]any) []string {
+	files, _ := status["files"].([]any)
+	var out []string
+	for _, raw := range files {
+		entry, ok := raw.(map[string]any)
+		if !ok || !aria2FileEntrySelected(entry) {
+			continue
+		}
+		path, _ := entry["path"].(string)
+		if path = strings.TrimSpace(path); path != "" && !IsMetadataDownloadPath(path) {
+			out = append(out, path)
+		}
+	}
+	return out
+}

@@ -48,7 +48,7 @@
 
 - 按钮：`.primary`（每个区域一个）、`.ghost`、`.danger`、`.icon-button`（必须有 `aria-label` 与 `title`）。
 - 状态：`.status` + `.status-ok` / `.status-bad` / `.status-muted`，始终带文字，不只靠颜色。
-- 封面：`CoverArt` 按 seed 生成固定图案。订阅用订阅 id，手动下载用 `downloadCoverSeed`。
+- 封面：统一用 `Cover`，比例 2:3。有 `poster_url` 时显示 TMDB 海报，没有或加载失败时退回 `CoverArt`，按 seed 生成固定图案（订阅用订阅 id，手动下载用 `downloadCoverSeed`）。登录页未登录，只用 `CoverArt`。
 - 弹窗：`AnimatedModal`。表单弹窗头尾固定，仅字段区滚动。
 - 长文本：`TruncatedText`，悬停可见全文。
 

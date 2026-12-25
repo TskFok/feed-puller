@@ -43,50 +43,16 @@ func BuildAnimeExtractPrompt(filename, title string) string {
 
 // ExtractAnimeInfoDetailed 调用 OpenAI 兼容接口，返回提示词、原始响应与解析结果。
 func ExtractAnimeInfoDetailed(ctx context.Context, baseURL, apiKey, model, requestOptions, filename, title string) (*AnimeExtractDetails, error) {
-	endpoint, err := chatCompletionsURL(baseURL)
-	if err != nil {
-		return nil, err
-	}
 	filename = strings.TrimSpace(filename)
 	title = strings.TrimSpace(title)
 	if filename == "" && title == "" {
 		return nil, fmt.Errorf("文件名与标题不能同时为空")
 	}
 	prompt := BuildAnimeExtractPrompt(filename, title)
-	body, err := buildChatCompletionBody(
-		model,
-		[]map[string]string{
-			{"role": "system", "content": "你是文件名解析助手，只输出 JSON。"},
-			{"role": "user", "content": prompt},
-		},
-		128,
-		requestOptions,
-	)
-	if err != nil {
-		return nil, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil {
-		return nil, fmt.Errorf("创建请求失败: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	setBearerAuth(req, apiKey)
-
-	client := &http.Client{Timeout: animeExtractTimeout}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("请求 AI 失败: %w", err)
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg := strings.TrimSpace(string(raw))
-		if msg == "" {
-			return &AnimeExtractDetails{Prompt: prompt}, fmt.Errorf("AI 返回 HTTP %d", resp.StatusCode)
-		}
-		return &AnimeExtractDetails{Prompt: prompt, RawResponse: msg}, fmt.Errorf("AI 返回 HTTP %d：%s", resp.StatusCode, msg)
-	}
-	content, err := parseChatCompletionContent(raw)
+	content, err := completeFilenamePrompt(ctx, completionRequest{
+		BaseURL: baseURL, APIKey: apiKey, Model: model, RequestOptions: requestOptions,
+		Prompt: prompt, MaxTokens: 128, Timeout: animeExtractTimeout, MaxResponseBytes: 4096,
+	})
 	details := &AnimeExtractDetails{Prompt: prompt, RawResponse: content}
 	if err != nil {
 		return details, err
@@ -94,6 +60,56 @@ func ExtractAnimeInfoDetailed(ctx context.Context, baseURL, apiKey, model, reque
 	info, err := parseAnimeInfo(content)
 	details.Info = info
 	return details, err
+}
+
+type completionRequest struct {
+	BaseURL, APIKey, Model, RequestOptions string
+	Prompt                                 string
+	MaxTokens                              int
+	Timeout                                time.Duration
+	MaxResponseBytes                       int64
+}
+
+// completeFilenamePrompt 发送文件名解析提示词并返回模型输出；HTTP 出错时返回响应体，便于写入历史。
+func completeFilenamePrompt(ctx context.Context, in completionRequest) (string, error) {
+	endpoint, err := chatCompletionsURL(in.BaseURL)
+	if err != nil {
+		return "", err
+	}
+	body, err := buildChatCompletionBody(
+		in.Model,
+		[]map[string]string{
+			{"role": "system", "content": "你是文件名解析助手，只输出 JSON。"},
+			{"role": "user", "content": in.Prompt},
+		},
+		in.MaxTokens,
+		in.RequestOptions,
+	)
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("创建请求失败: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	setBearerAuth(req, in.APIKey)
+
+	client := &http.Client{Timeout: in.Timeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("请求 AI 失败: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, in.MaxResponseBytes))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		msg := strings.TrimSpace(string(raw))
+		if msg == "" {
+			return "", fmt.Errorf("AI 返回 HTTP %d", resp.StatusCode)
+		}
+		return msg, fmt.Errorf("AI 返回 HTTP %d：%s", resp.StatusCode, msg)
+	}
+	return parseChatCompletionContent(raw)
 }
 
 // ExtractAnimeInfo 调用 OpenAI 兼容接口，从文件名与标题中识别番剧名与集数。

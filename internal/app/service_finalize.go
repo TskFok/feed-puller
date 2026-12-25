@@ -42,6 +42,8 @@ func (s *Service) beginFinalize(ctx context.Context, taskID int64) (task store.D
 
 // completeTask 对已下载的文件执行可选重命名、写库并通知；filePath 为空时仅写库。
 func (s *Service) completeTask(ctx context.Context, task store.DownloadTask, filePath string) error {
+	// aria2 钩子约 10 秒后会断开请求，收尾不能因此中断在重命名途中。
+	ctx = context.WithoutCancel(ctx)
 	sub, subErr := s.store.GetSubscription(ctx, task.SubscriptionID)
 	item := store.Item{Title: ""}
 	if fetched, itemErr := s.store.GetItem(ctx, task.ItemID); itemErr == nil {
@@ -51,7 +53,7 @@ func (s *Service) completeTask(ctx context.Context, task store.DownloadTask, fil
 	if subErr != nil {
 		s.log.Warn("读取订阅失败，跳过重命名", "subscription_id", task.SubscriptionID, "error", subErr)
 	} else if finalPath != "" {
-		finalPath = s.resolveDownloadFinalPath(ctx, sub, item, finalPath, task.ID)
+		finalPath = s.resolveDownloadFinalPath(ctx, sub, item, finalPath, task)
 	}
 	if err := s.store.CompleteDownloadTask(ctx, task.ID, task.ItemID, finalPath); err != nil {
 		return fmt.Errorf("记录下载完成失败: %w", err)

@@ -166,4 +166,11 @@ var migrations = []string{
 		ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMP NULL DEFAULT NULL`,
 	`ALTER TABLE download_tasks
 		ADD COLUMN IF NOT EXISTS expected_size BIGINT NOT NULL DEFAULT 0`,
+	// 海报缓存：lookup_key 由查询条件哈希而来；image 为 NULL 表示查过但没有海报。
+	`CREATE TABLE IF NOT EXISTS posters (
+		lookup_key CHAR(64) PRIMARY KEY,
+		image MEDIUMBLOB NULL,
+		content_type VARCHAR(64) NOT NULL DEFAULT '',
+		checked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 }

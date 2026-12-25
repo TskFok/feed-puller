@@ -1,7 +1,7 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 
 /**
- * 生成封面：订阅源没有海报，按 seed 确定性地画一张场景插画，同一订阅始终得到同一张。
+ * 生成封面：没有海报时，按 seed 确定性地画一张场景插画，同一订阅始终得到同一张。
  * 画布为 200×280（5:7），纯色块，不依赖网络与渐变 id。
  */
 
@@ -183,6 +183,14 @@ export const CoverArt = memo(function CoverArt({ seed }: { seed: CoverSeed }) {
     </svg>
   );
 });
+
+/** 封面：有 TMDB 海报时显示海报，没有或加载失败时显示生成封面 */
+export function Cover({ seed, poster }: { seed: CoverSeed; poster?: string }) {
+  const [failed, setFailed] = useState<string>();
+  if (!poster || failed === poster) return <CoverArt seed={seed} />;
+  // 片名就在封面旁，海报按装饰图处理；不可单独拖动，否则会盖过封面墙的拖动排序
+  return <img className="cover-art" src={poster} alt="" loading="lazy" draggable={false} onError={() => setFailed(poster)} />;
+}
 
 /** 手动搜索的下载挂在同一个内部订阅下，用标题区分封面 */
 export function downloadCoverSeed(row: { subscription_id: number; title: string }, manual: boolean): CoverSeed {

@@ -14,6 +14,7 @@ import (
 	"feed-puller/internal/paths"
 	"feed-puller/internal/rss"
 	"feed-puller/internal/store"
+	"feed-puller/internal/tmdb"
 )
 
 const proxySettingKey = "proxy_url"
@@ -31,11 +32,17 @@ type Service struct {
 	feishuBatchFail        []feishuNotifyPayload
 	feishuBatchTimer       *time.Timer
 	finalizing             sync.Map // 正在收尾的下载任务 ID
+	collectionRenameMu     sync.Mutex
 	opensubtitlesMu        sync.Mutex
 	opensubtitlesClient    *opensubtitles.Client
 	opensubtitlesUser      string
 	opensubtitlesPass      string
 	opensubtitlesKey       string
+	posterSlots            chan struct{} // 限制同时向 TMDB 取海报的数量
+	posterMu               sync.Mutex
+	posterRetryAt          time.Time // TMDB 出错后，在此之前不再请求
+	posterFailedAccess     tmdbAccess
+	newPosterClient        func(tmdbAccess) (*tmdb.Client, error)
 }
 
 // SetAria2Client 替换后续操作使用的 Aria2 客户端。
@@ -53,7 +60,13 @@ func (s *Service) Aria2Client() *downloader.Aria2Client {
 }
 
 func NewService(store *store.Store, aria2 *downloader.Aria2Client, log *slog.Logger, pathMap ...paths.Mapper) *Service {
-	s := &Service{store: store, aria2: aria2, log: log}
+	s := &Service{
+		store:           store,
+		aria2:           aria2,
+		log:             log,
+		posterSlots:     make(chan struct{}, posterConcurrency),
+		newPosterClient: newPosterClient,
+	}
 	if len(pathMap) > 0 {
 		s.pathMap = pathMap[0]
 	}

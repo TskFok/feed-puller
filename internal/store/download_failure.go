@@ -247,6 +247,8 @@ type ProblemDownload struct {
 	Error            string     `json:"error,omitempty"`
 	NextRetryAt      *time.Time `json:"next_retry_at,omitempty"`
 	OccurredAt       time.Time  `json:"occurred_at"`
+	PosterURL        string     `json:"poster_url,omitempty"` // 由 Service.FillProblemDownloadPosters 填充
+	ItemLink         string     `json:"-"`
 }
 
 // ListProblemDownloadsPage 分页返回下载异常的条目及其最近一次任务的错误。
@@ -261,7 +263,7 @@ func (s *Store) ListProblemDownloadsPage(ctx context.Context, page, pageSize int
 		return nil, 0, fmt.Errorf("统计下载异常数量失败: %w", err)
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT i.id, i.subscription_id, sub.name, i.title, i.download_status, COALESCE(dt.error, ''), i.next_retry_at, COALESCE(dt.updated_at, i.updated_at)
+		SELECT i.id, i.subscription_id, sub.name, i.title, i.download_status, COALESCE(dt.error, ''), i.next_retry_at, COALESCE(dt.updated_at, i.updated_at), COALESCE(i.link, '')
 		FROM feed_items i
 		JOIN subscriptions sub ON sub.id = i.subscription_id
 		LEFT JOIN download_tasks dt ON dt.id = (SELECT MAX(t.id) FROM download_tasks t WHERE t.item_id = i.id)
@@ -277,7 +279,7 @@ func (s *Store) ListProblemDownloadsPage(ctx context.Context, page, pageSize int
 	for rows.Next() {
 		var row ProblemDownload
 		var next sql.NullTime
-		if err := rows.Scan(&row.ItemID, &row.SubscriptionID, &row.SubscriptionName, &row.Title, &row.Status, &row.Error, &next, &row.OccurredAt); err != nil {
+		if err := rows.Scan(&row.ItemID, &row.SubscriptionID, &row.SubscriptionName, &row.Title, &row.Status, &row.Error, &next, &row.OccurredAt, &row.ItemLink); err != nil {
 			return nil, 0, err
 		}
 		if next.Valid {

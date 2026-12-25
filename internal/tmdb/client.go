@@ -3,6 +3,7 @@ package tmdb
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,9 +16,23 @@ import (
 const baseURL = "https://api.themoviedb.org/3"
 
 type Client struct {
-	apiKey     string
-	baseURL    string
-	httpClient *http.Client
+	apiKey       string
+	baseURL      string
+	imageBaseURL string
+	httpClient   *http.Client
+}
+
+// StatusError 表示 TMDB 返回了非 2xx 状态码。
+type StatusError struct {
+	Code    int
+	Message string
+}
+
+func (e *StatusError) Error() string {
+	if e.Message == "" {
+		return fmt.Sprintf("TMDB 返回 HTTP %d", e.Code)
+	}
+	return fmt.Sprintf("TMDB 返回 HTTP %d: %s", e.Code, e.Message)
 }
 
 type MovieDetails struct {
@@ -31,8 +46,9 @@ type TVDetails struct {
 
 func NewClient(apiKey string) *Client {
 	return &Client{
-		apiKey:  strings.TrimSpace(apiKey),
-		baseURL: baseURL,
+		apiKey:       strings.TrimSpace(apiKey),
+		baseURL:      baseURL,
+		imageBaseURL: imageBaseURL,
 		httpClient: &http.Client{
 			Timeout: 15 * time.Second,
 		},
@@ -159,16 +175,12 @@ func (c *Client) getJSON(ctx context.Context, endpoint string, dest any) error {
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("请求 TMDB 失败: %w", err)
+		return requestError(err)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg := strings.TrimSpace(string(body))
-		if msg == "" {
-			return fmt.Errorf("TMDB 返回 HTTP %d", resp.StatusCode)
-		}
-		return fmt.Errorf("TMDB 返回 HTTP %d: %s", resp.StatusCode, msg)
+		return &StatusError{Code: resp.StatusCode, Message: strings.TrimSpace(string(body))}
 	}
 	if err := json.Unmarshal(body, dest); err != nil {
 		return fmt.Errorf("解析 TMDB 响应失败: %w", err)
@@ -176,11 +188,21 @@ func (c *Client) getJSON(ctx context.Context, endpoint string, dest any) error {
 	return nil
 }
 
+// requestError 去掉 url.Error 中的请求地址：地址里带有 API Key，不能进日志。
+func requestError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		err = urlErr.Err
+	}
+	return fmt.Errorf("请求 TMDB 失败: %w", err)
+}
+
+// FormatIMDbID 还原 IMDb 编号；编号不足 7 位时须补零，否则 TMDB 查不到。
 func FormatIMDbID(id int64) string {
 	if id <= 0 {
 		return ""
 	}
-	return "tt" + strconv.FormatInt(id, 10)
+	return fmt.Sprintf("tt%07d", id)
 }
 
 func parseYear(releaseDate string) int {

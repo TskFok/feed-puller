@@ -33,6 +33,7 @@ type Subscription struct {
 	SortOrder           int                    `json:"sort_order"`
 	NextPollAt          *time.Time             `json:"next_poll_at,omitempty"` // 由 ApplySubscriptionNextPoll 计算，不入库
 	ItemStats           *SubscriptionItemStats `json:"item_stats,omitempty"`   // 由 FillSubscriptionItemStats 填充，不入库
+	PosterURL           string                 `json:"poster_url,omitempty"`   // 由 Service.FillSubscriptionPosters 填充，不入库
 	CreatedAt           time.Time              `json:"created_at"`
 	UpdatedAt           time.Time              `json:"updated_at"`
 }
@@ -76,6 +77,7 @@ type ActiveDownload struct {
 	Dir              string    `json:"dir"`
 	Aria2GID         string    `json:"aria2_gid"`
 	SubmittedAt      time.Time `json:"submitted_at"`
+	ItemLink         string    `json:"-"` // 手动搜索的条目在此保存影片 ID，用于查海报
 }
 
 // CompletedDownload 表示一条已完成的 aria2 下载记录（用于列表展示）。

@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const maxBatchItemStatusUpdates = 50
+const maxBatchItemStatusUpdates = MaxPageSize
 
 // BatchUpdateItemDownloadStatus 批量将条目标记为未处理（pending）或已处理（有下载地址为 submitted，否则为 skipped）。
 func (s *Store) BatchUpdateItemDownloadStatus(ctx context.Context, itemIDs []int64, target string) ([]Item, error) {

@@ -82,3 +82,16 @@ func TestBatchUpdateItemDownloadStatus_RejectSubmitting(t *testing.T) {
 		t.Fatal("expected error for submitting item")
 	}
 }
+
+func TestBatchUpdateItemDownloadStatus_RejectExceedingMaxPageSize(t *testing.T) {
+	t.Parallel()
+	s := &Store{}
+	ids := make([]int64, MaxPageSize+1)
+	for i := range ids {
+		ids[i] = int64(i + 1)
+	}
+	_, err := s.BatchUpdateItemDownloadStatus(context.Background(), ids, "submitted")
+	if err == nil {
+		t.Fatalf("expected error when item count exceeds %d", MaxPageSize)
+	}
+}

@@ -45,6 +45,102 @@ describe('ProblemDownloadsView', () => {
       expect(JSON.parse(String(call?.[1]?.body))).toEqual({ item_ids: [8], download_status: 'submitted' });
     });
   });
+
+  it('支持勾选单条或全选后批量忽略', async () => {
+    let remaining = [
+      { ...base, item_id: 7, title: '第1话', status: 'failed', error: 'tracker timeout', next_retry_at: '2026-01-01T00:05:00Z' },
+      { ...base, item_id: 8, title: '第2话', status: 'lost' },
+      { ...base, item_id: 9, title: '第3话', status: 'cancelled' }
+    ];
+    const onTotalChange = vi.fn();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('/api/downloads/problems')) {
+        return json({ items: remaining, total: remaining.length, page: 1, page_size: 30 });
+      }
+      if (String(input) === '/api/items/batch-status' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { item_ids: number[]; download_status: string };
+        remaining = remaining.filter((item) => !body.item_ids.includes(item.item_id));
+        return json({ items: body.item_ids.map((id) => ({ id, download_status: body.download_status })) });
+      }
+      return json({ items: [] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ToastProvider><ProblemDownloadsView onTotalChange={onTotalChange} /></ToastProvider>);
+
+    expect(await screen.findByText('tracker timeout')).toBeInTheDocument();
+    const batchButton = screen.getByRole('button', { name: '批量忽略（0）' });
+    expect(batchButton).toBeDisabled();
+
+    const selectAll = screen.getByRole('checkbox', { name: '全选（0/3）' }) as HTMLInputElement;
+    const itemCheckboxes = screen.getAllByRole('checkbox').slice(1);
+    expect(itemCheckboxes).toHaveLength(3);
+
+    fireEvent.click(itemCheckboxes[0]);
+    expect(selectAll.indeterminate).toBe(true);
+    expect(screen.getByRole('checkbox', { name: '全选（1/3）' })).not.toBeChecked();
+
+    fireEvent.click(itemCheckboxes[2]);
+    expect(screen.getByRole('button', { name: '批量忽略（2）' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '批量忽略（2）' }));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([input]) => String(input) === '/api/items/batch-status');
+      expect(JSON.parse(String(call?.[1]?.body))).toEqual({ item_ids: [7, 9], download_status: 'submitted' });
+    });
+    expect(await screen.findByText('已忽略 2 条')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: '全选（0/1）' })).not.toBeChecked());
+    expect(onTotalChange).toHaveBeenLastCalledWith(1);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '全选（0/1）' }));
+    expect(screen.getByRole('checkbox', { name: '全选（1/1）' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: '批量忽略（1）' }));
+
+    expect(await screen.findByText('没有需要处理的下载。失败的任务会先自动重试 3 次。')).toBeInTheDocument();
+    expect(onTotalChange).toHaveBeenLastCalledWith(0);
+  });
+
+  it('批量忽略进行中禁用操作，失败时提示错误并保留勾选', async () => {
+    let resolveBatch!: (res: Response) => void;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith('/api/downloads/problems')) {
+        return json({
+          items: [
+            { ...base, item_id: 7, title: '第1话', status: 'failed', error: 'timeout' },
+            { ...base, item_id: 8, title: '第2话', status: 'lost' }
+          ],
+          total: 2,
+          page: 1,
+          page_size: 30
+        });
+      }
+      if (String(input) === '/api/items/batch-status' && init?.method === 'POST') {
+        return new Promise<Response>((resolve) => {
+          resolveBatch = resolve;
+        });
+      }
+      return json({ items: [] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ToastProvider><ProblemDownloadsView /></ToastProvider>);
+
+    expect(await screen.findByText('timeout')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: '全选（0/2）' }));
+    fireEvent.click(screen.getByRole('button', { name: '批量忽略（2）' }));
+
+    expect(screen.getByRole('button', { name: '处理中…' })).toBeDisabled();
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      expect(checkbox).toBeDisabled();
+    }
+    for (const button of screen.getAllByRole('button', { name: '重新提交' })) {
+      expect(button).toBeDisabled();
+    }
+
+    resolveBatch(new Response(JSON.stringify({ error: '批量更新失败' }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+
+    expect(await screen.findByText('批量更新失败')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '批量忽略（2）' })).toBeEnabled());
+    expect(screen.getByRole('checkbox', { name: '全选（2/2）' })).toBeChecked();
+  });
 });
 
 describe('RenameFilePickerModal', () => {

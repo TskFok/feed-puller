@@ -45,4 +45,21 @@ describe('AnimatedModal', () => {
     fireEvent.keyDown(document, { key: 'Tab' });
     expect(input).toHaveFocus();
   });
+
+  it('父组件重渲染传入新的 onClose 时不会抢走焦点，且 Escape 调用最新的回调', async () => {
+    const oldClose = vi.fn();
+    const newClose = vi.fn();
+    const { rerender } = render(<TestModal onClose={oldClose} />);
+    await waitFor(() => expect(screen.getByLabelText('名称')).toHaveFocus());
+
+    const confirm = screen.getByRole('button', { name: '确认' });
+    confirm.focus();
+    rerender(<TestModal onClose={newClose} />);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(confirm).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(oldClose).not.toHaveBeenCalled();
+    expect(newClose).toHaveBeenCalledTimes(1);
+  });
 });

@@ -13,6 +13,12 @@ type AnimatedModalProps = {
 export function AnimatedModal({ onClose, ariaLabelledBy, panelClassName, initialFocusRef, children }: AnimatedModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  // 调用方常传内联函数；存入 ref，避免父组件重渲染时重跑下方 effect 而抢走焦点
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -34,7 +40,7 @@ export function AnimatedModal({ onClose, ariaLabelledBy, panelClassName, initial
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
         return;
       }
       const dialog = dialogRef.current;
@@ -50,7 +56,7 @@ export function AnimatedModal({ onClose, ariaLabelledBy, panelClassName, initial
       document.removeEventListener('keydown', onKeyDown);
       previousFocusRef.current?.focus({ preventScroll: true });
     };
-  }, [initialFocusRef, onClose]);
+  }, [initialFocusRef]);
 
   const panelClass = panelClassName ? `modal-panel ${panelClassName}` : 'modal-panel';
 

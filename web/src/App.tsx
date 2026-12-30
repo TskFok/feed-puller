@@ -25,6 +25,7 @@ import { FeishuLoginSetupGuide, FeishuSetupBanner, feishuSetupIncomplete } from 
 import { NotifyHistoryView, RenameHistoryView } from './HistoryViews';
 import { LibraryView } from './LibraryView';
 import { PaginationBar } from './ListPagination';
+import { NumberInput } from './NumberInput';
 import { ProblemDownloadsView } from './ProblemDownloadsView';
 import { ProwlarrSearchView } from './ProwlarrSearchView';
 import { SubscriptionDetailView } from './SubscriptionDetailView';
@@ -1427,12 +1428,13 @@ function SettingsView({
           </div>
           <label>
             批量合并窗口（秒，0 表示立即发送）
-            <input
-              type="number"
+            <NumberInput
               min={0}
               max={300}
               value={feishuBatchWindow}
-              onChange={(event) => setFeishuBatchWindow(Number(event.target.value) || 0)}
+              emptyValue={0}
+              onValueChange={setFeishuBatchWindow}
+              placeholder="立即发送"
             />
           </label>
           <div className="horizontal-actions">

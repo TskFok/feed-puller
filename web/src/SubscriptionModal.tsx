@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { AnimatedModal } from './AnimatedModal';
+import { NumberInput } from './NumberInput';
 import { useToast } from './Toast';
 import { api } from './api';
 import { formatTime, messageOf } from './format';
@@ -397,13 +398,11 @@ export function SubscriptionModal({
             {scheduleKind === 'interval' ? (
               <label>
                 间隔（分钟）
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   value={draft.poll_interval_minutes}
-                  onChange={(event) =>
-                    setDraft({ ...draft, poll_interval_minutes: Number(event.target.value) })
-                  }
+                  emptyValue={30}
+                  onValueChange={(value) => setDraft({ ...draft, poll_interval_minutes: value })}
                   required
                 />
               </label>
@@ -516,24 +515,21 @@ export function SubscriptionModal({
               <div className="modal-keyword-grid">
                 <label>
                   季度
-                  <input
-                    type="number"
+                  <NumberInput
                     min={1}
                     value={draft.ai_rename_season}
-                    onChange={(event) =>
-                      setDraft({ ...draft, ai_rename_season: Math.max(1, Number(event.target.value) || 1) })
-                    }
+                    emptyValue={1}
+                    onValueChange={(value) => setDraft({ ...draft, ai_rename_season: value })}
                     required
                   />
                 </label>
                 <label>
                   集数偏移
-                  <input
-                    type="number"
+                  <NumberInput
                     value={draft.ai_rename_episode_offset}
-                    onChange={(event) =>
-                      setDraft({ ...draft, ai_rename_episode_offset: Number(event.target.value) || 0 })
-                    }
+                    emptyValue={0}
+                    onValueChange={(value) => setDraft({ ...draft, ai_rename_episode_offset: value })}
+                    placeholder="不偏移"
                   />
                 </label>
               </div>
